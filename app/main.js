@@ -39,7 +39,7 @@ function send (cmd) {
 }
 
 function onEvent (ev) {
-  if (['config', 'layer', 'accessibility', 'exit'].includes(ev.event)) last[ev.event] = ev
+  if (['config', 'layer', 'haptics', 'accessibility', 'exit'].includes(ev.event)) last[ev.event] = ev
   if (ev.event === 'connected' || ev.event === 'disconnected') last.connection = ev
   if (ev.event === 'connected' || ev.event === 'config') delete last.exit
   if (ev.event === 'layer' || ev.event === 'config') updateTray()
@@ -72,11 +72,12 @@ function showWindow () {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
   })
   win.loadFile(path.join(__dirname, 'index.html'))
-  // While recording, take the next key combo before the page or the menu (⌘C, ⌘Q, …) sees it.
+  // While recording, take every key combo before the page or the menu (⌘C, ⌘Q, …) sees it,
+  // until the window turns recording off.
   win.webContents.on('before-input-event', (event, input) => {
-    if (!recording || input.type !== 'keyDown' || /^(Shift|Control|Alt|Meta)/.test(input.code)) return
+    if (!recording || input.type !== 'keyDown') return
     event.preventDefault()
-    recording = false
+    if (input.isAutoRepeat || /^(Shift|Control|Alt|Meta)/.test(input.code)) return
     win.webContents.send('recorded', { code: input.code, shift: input.shift, ctrl: input.control, alt: input.alt, cmd: input.meta })
   })
   win.on('close', e => { if (!quitting) { e.preventDefault(); win.hide() } }) // keep running in the menu bar

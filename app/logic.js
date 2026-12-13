@@ -65,6 +65,18 @@
     setBinding(layer, index, spec ? `${spec} ${combo}` : combo)
   }
 
+  // While recording a macro: the first key replaces the binding, later keys are appended.
+  function recordKey (layer, index, combo, first) {
+    if (first) setBinding(layer, index, combo)
+    else appendCombo(layer, index, combo)
+  }
+
+  // Haptic strength 0..255 for display.
+  function hapticsLabel (value) {
+    if (value == null) return '…'
+    return value === 0 ? 'off' : `${Math.round(value / 255 * 100)}%`
+  }
+
   function addLayer (config) {
     config.layers.push({ name: `Layer ${config.layers.length + 1}`, apps: null, bindings: {} })
     return config.layers.length - 1
@@ -97,6 +109,6 @@
 
   Object.assign(exports, {
     ORDER, BUTTONS, BUTTON_SPOTS, KNOB_SPOTS, GUESS, badCombos, problems, comboFrom, setBinding,
-    appendCombo, addLayer, setApps, validLayout, startIdentify, identifyPress
+    appendCombo, recordKey, hapticsLabel, addLayer, setApps, validLayout, startIdentify, identifyPress
   })
 })(typeof module !== 'undefined' ? module.exports : (window.logic = {}))

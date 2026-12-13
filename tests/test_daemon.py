@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 from dial_daemon import DEFAULT_CONFIG, Daemon, load_config, validate
-from tests.fakes import FakeClaudePrompt
+from tests.fakes import FakeClaudePrompt, fake_dial
 
 TERMINAL = "com.apple.Terminal"
 CONFIG = {
@@ -33,6 +33,9 @@ class ConfigTest(unittest.TestCase):
     def test_unsendable_keys_are_errors(self):
         _, errors = validate({"layers": [{"name": "X", "bindings": {"7": "hyper+q"}}]})
         self.assertEqual(errors, ["X: can't send 'hyper+q'"])
+
+    def test_haptics_out_of_range_is_an_error(self):
+        self.assertIsNone(validate({"haptics": 300, "layers": [{"bindings": {}}]})[0])
 
     def test_no_layers_is_an_error(self):
         self.assertIsNone(validate({"layers": []})[0])
@@ -113,6 +116,67 @@ class DaemonTest(unittest.TestCase):
             json.dump({"layers": [{"name": "Edited", "bindings": {}}]}, f)
         self.daemon.command({"cmd": "reload"})
         self.assertEqual(self.daemon.current["name"], "Edited")
+
+
+
+class HapticsTest(unittest.TestCase):
+    """Haptic strength: lives on the device and in the config file."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.dir.name, "bindings.json")
+        self.dial = fake_dial(MotorStrength=255)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def make(self):
+        daemon = Daemon(self.path, send=lambda combo: None, frontmost=lambda: TERMINAL,
+                        emit=lambda e: None, dial=self.dial)
+        self.dial.on_message = daemon.on_message
+        return daemon
+
+    def saved_haptics(self):
+        with open(self.path) as f:
+            return json.load(f)["haptics"]
+
+    def test_set_changes_device_and_config(self):
+        daemon = self.make()
+        daemon.command({"cmd": "haptics", "value": 100})
+        self.assertEqual((self.dial.lib.settings["MotorStrength"], daemon.haptics, self.saved_haptics()), (100, 100, 100))
+
+    def test_set_is_clamped(self):
+        daemon = self.make()
+        daemon.set_haptics(400)
+        self.assertEqual(self.dial.lib.settings["MotorStrength"], 255)
+        daemon.set_haptics(-5)
+        self.assertEqual(self.dial.lib.settings["MotorStrength"], 0)
+
+    def test_set_while_disconnected_is_remembered_and_applied_on_connect(self):
+        self.dial.devices = []
+        daemon = self.make()
+        daemon.set_haptics(64)
+        self.assertEqual((self.dial.lib.settings["MotorStrength"], self.saved_haptics()), (255, 64))
+        self.dial.devices = ["dev"]
+        daemon.on_connect()
+        self.assertEqual(self.dial.lib.settings["MotorStrength"], 64)
+
+    def test_connect_restores_saved_strength_after_device_reset(self):
+        self.make().set_haptics(128)
+        self.dial.lib.settings["MotorStrength"] = 255  # the dial forgot
+        self.make().on_connect()
+        self.assertEqual(self.dial.lib.settings["MotorStrength"], 128)
+
+    def test_connect_without_saved_strength_reads_the_device(self):
+        daemon = self.make()
+        daemon.on_connect()
+        self.assertEqual((daemon.haptics, self.dial.lib.settings["MotorStrength"]), (255, 255))
+
+    def test_saving_bindings_keeps_haptics(self):
+        daemon = self.make()
+        daemon.set_haptics(90)
+        daemon.save({"haptics": 10, "layers": [{"name": "Only", "bindings": {}}]})  # stale editor copy
+        self.assertEqual((daemon.config["haptics"], self.saved_haptics()), (90, 90))
 
 
 if __name__ == "__main__":

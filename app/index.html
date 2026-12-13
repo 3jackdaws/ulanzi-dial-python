@@ -25,6 +25,11 @@
       <div class="device-actions">
         <button id="identify" title="Match each spot on the picture to a button on your dial">Identify buttons</button>
       </div>
+      <label class="haptics" title="Strength of the click you feel when turning the knob">
+        <span>Haptics</span>
+        <input type="range" id="haptics" min="0" max="255" step="1" disabled>
+        <output id="haptics-value">…</output>
+      </label>
     </section>
 
     <section class="editor">
@@ -39,7 +44,7 @@
         <tbody></tbody>
       </table>
       <p class="hint">Keys look like <code>cmd+shift+z</code>; separate several with spaces, e.g. <code>esc esc</code>.
-        <b>Record</b> captures the next combo you press.</p>
+        <b>Record</b> captures keys until you click <b>Done</b>, so you can record a sequence (a macro).</p>
 
       <details id="apps-box">
         <summary>Only type into… <span id="apps-summary"></span></summary>

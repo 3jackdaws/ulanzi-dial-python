@@ -84,7 +84,8 @@ Security → Accessibility), otherwise the keys are silently dropped.
 `make app` opens an Electron window for editing keybindings in **layers**. Each layer has its own
 bindings and an optional list of apps it may type into; the layer button (button 8 by default) cycles
 through them, and the menu bar shows the active one. Click **Record** next to an input and press a
-key combo to bind it. Settings are saved to `~/Library/Application Support/ulanzi-dial/bindings.json`.
+key combo, or several in a row for a macro, then **Done**. The **Haptics** slider sets the knob's click
+strength; the app re-applies it whenever the dial connects, since the dial doesn't keep it. Settings are saved to `~/Library/Application Support/ulanzi-dial/bindings.json`.
 
 The app runs `scripts/dial_daemon.py`, which owns the dial and sends the keys; the window just edits its
 config over stdin/stdout. Give the app (Electron, while running from source) Accessibility permission.

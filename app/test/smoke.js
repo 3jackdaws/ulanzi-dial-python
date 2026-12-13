@@ -1,6 +1,6 @@
 // End-to-end smoke test: the real app (main.js + window) against tests/fake_daemon.py, which runs the
 // real Daemon with a throwaway config and no dial. Run with: electron test/smoke.js
-// Checks state only: what the window shows, the saved config file, and the fake Claude prompt.
+// Checks state only: what the window shows, the saved config file, the fake Claude prompt and fake dial.
 const { app, BrowserWindow } = require('electron')
 const assert = require('node:assert/strict')
 const fs = require('fs')
@@ -38,9 +38,10 @@ const setRow = (index, value) => js(`(() => {
   input.value = ${JSON.stringify(value)}
   input.dispatchEvent(new Event('input'))
 })()`)
-async function promptState () {
-  await js("window.__prompt = null; window.dial.onEvent(e => { if (e.event === 'prompt') window.__prompt = e }); window.dial.command({ cmd: 'prompt' })")
-  return until(() => js('window.__prompt'), 'prompt state')
+// State of the fake daemon's Claude prompt and dial: {prompt: {...}, motor: n}
+async function fakeState () {
+  await js("window.__state = null; window.dial.onEvent(e => { if (e.event === 'state') window.__state = e }); window.dial.command({ cmd: 'state' })")
+  return until(() => js('window.__state'), 'fake daemon state')
 }
 
 const steps = {
@@ -54,7 +55,7 @@ const steps = {
   async 'dial input reaches the prompt through the active layer' () {
     await press(10) // down
     await press(7) // enter
-    const prompt = await promptState()
+    const { prompt } = await fakeState()
     assert.equal(prompt.chosen, 2)
   },
 
@@ -80,12 +81,34 @@ const steps = {
     assert.equal(savedConfig().layers[0].bindings['1'], 'esc')
   },
 
-  async 'record appends the next key combo' () {
+  async 'record captures a macro until Done' () {
+    const row2 = () => js("document.querySelector('#row-2 input').value")
     await js("document.querySelector('#row-2 .record').click()")
     await sleep(100)
-    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Z', modifiers: ['meta', 'shift'] })
-    await until(async () => (await js("document.querySelector('#row-2 input').value")) === 'shift+tab cmd+shift+z',
-      'recorded combo in row 2')
+    for (const [keyCode, modifiers] of [['A', ['meta']], ['C', ['meta']], ['Escape', []]]) {
+      win.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
+      win.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
+    }
+    await until(async () => (await row2()) === 'cmd+a cmd+c esc', 'macro in row 2 (replacing shift+tab)')
+    await js("document.querySelector('#row-2 .record').click()") // Done
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Z', modifiers: [] })
+    await sleep(200)
+    assert.equal(await row2(), 'cmd+a cmd+c esc') // not recording any more
+    assert.equal(await js("document.querySelector('#row-2 .record').textContent"), 'Record')
+  },
+
+  async 'the haptics slider sets the dial and is remembered' () {
+    await until(() => js("!document.querySelector('#haptics').disabled"), 'haptics to be read from the dial')
+    assert.equal(await js("document.querySelector('#haptics').value"), '255')
+    await js(`(() => {
+      const slider = document.querySelector('#haptics')
+      slider.value = 64
+      slider.dispatchEvent(new Event('input'))
+      slider.dispatchEvent(new Event('change'))
+    })()`)
+    await until(async () => (await fakeState()).motor === 64, 'fake dial strength 64')
+    assert.equal(savedConfig().haptics, 64)
+    assert.equal(await js("document.querySelector('#haptics-value').textContent"), '25%')
   },
 
   async 'identify learns the button layout and restores the layer' () {

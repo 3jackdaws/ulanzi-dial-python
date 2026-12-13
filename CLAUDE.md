@@ -45,7 +45,8 @@ Python control of the Ulanzi D100H dial on macOS via Ulanzi's own SDK. See READM
 - Inputs: `deviceKeyEvent` index 9/10 = knob left/right (press only), 7 = knob press (press+release
   arrive together, so no long-press), 1–6 and 8 = buttons with real press/release.
 - Haptics: `MotorStrength` 0–255 scales strength (Ulanzi Studio only uses 0/255). It doesn't seem to
-  persist: a value of 128 was found reset to 255 later.
+  persist: a value of 128 was found reset to 255 later. `dial_daemon.py` stores the app's value in the config
+  and re-applies it on every connect. Write acks (`access: 0`) are ignored when reading the value.
 - LED: `DialMiniLed*`; ranges unknown apart from work mode 1 = solid.
 - Ulanzi's `ustudio-cli` (Claude Code hook → device state) only targets Wi-Fi devices, not the D100H;
   its event→state map in `hooks/mappings.js` is a useful reference.

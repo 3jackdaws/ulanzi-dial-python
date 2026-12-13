@@ -161,6 +161,9 @@ main {
 @keyframes target { 50% { border-color: var(--hit); box-shadow: 0 0 12px var(--hit); } }
 .spot.identify-target { border-color: var(--hit); animation: target 1s infinite; }
 .device .hint { text-align: center; min-height: 3em; margin: 0; }
+.haptics { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 300px; }
+.haptics input { flex: 1; accent-color: var(--accent); padding: 0; border: none; background: none; }
+.haptics output { width: 3.2em; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 @keyframes hit { from { border-color: var(--hit); box-shadow: 0 0 14px var(--hit); background-color: color-mix(in srgb, var(--hit) 30%, transparent); } }
 .hit { animation: hit 0.5s ease-out; }

@@ -49,6 +49,19 @@ test('appendCombo chains recorded combos', () => {
   assert.deepEqual(layer.bindings, { 7: 'enter esc', 2: 'cmd+k' })
 })
 
+test('recording a macro replaces the old binding, then appends', () => {
+  const layer = config().layers[0]
+  for (const [i, combo] of ['cmd+a', 'cmd+c', 'esc'].entries()) L.recordKey(layer, 7, combo, i === 0)
+  assert.deepEqual(layer.bindings, { 7: 'cmd+a cmd+c esc' })
+})
+
+test('haptics label', () => {
+  assert.equal(L.hapticsLabel(null), '…')
+  assert.equal(L.hapticsLabel(0), 'off')
+  assert.equal(L.hapticsLabel(128), '50%')
+  assert.equal(L.hapticsLabel(255), '100%')
+})
+
 test('addLayer appends an empty, numbered layer', () => {
   const c = config()
   const index = L.addLayer(c)

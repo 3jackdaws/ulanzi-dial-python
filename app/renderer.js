@@ -1,6 +1,7 @@
 // Settings window: edits a draft of the daemon's config and sends it back with "save".
 const {
-  ORDER, BUTTON_SPOTS, KNOB_SPOTS, GUESS, badCombos: badCombosFor, problems, comboFrom, setBinding, appendCombo,
+  ORDER, BUTTON_SPOTS, KNOB_SPOTS, GUESS, badCombos: badCombosFor, problems, comboFrom, setBinding, recordKey,
+  hapticsLabel,
   addLayer, setApps, validLayout, startIdentify, identifyPress: recordIdentify
 } = window.logic
 const LAYOUT_KEY = 'dial-layout'
@@ -13,6 +14,8 @@ const S = {
   view: 0, // layer shown in the editor
   active: 0, // layer the daemon is using
   recordingFor: null,
+  recordedAny: false, // has the current recording replaced the old binding yet
+  haptics: null, // strength on the dial, 0..255
   layout: loadLayout(), // spot id -> input index
   identify: null // { step, layout, layer } while identifying buttons
 }
@@ -150,8 +153,10 @@ function renderBindings () {
     const recording = S.recordingFor === i
     const rec = el('button', {
       className: 'record' + (recording ? ' on' : ''),
+      title: recording ? 'Stop recording' : 'Record a key or a sequence of keys',
       onclick: () => setRecording(recording ? null : i)
-    }, recording ? 'Press keys…' : 'Record')
+    }, recording ? 'Done' : 'Record')
+    if (recording) input.placeholder = 'press keys…'
     const clear = el('button', {
       className: 'clear',
       title: 'Unbind',
@@ -232,6 +237,7 @@ function log (text) {
 
 function setRecording (i) {
   S.recordingFor = i
+  S.recordedAny = false
   window.dial.record(i !== null)
   renderBindings()
 }
@@ -240,10 +246,10 @@ window.dial.onRecorded(key => {
   const i = S.recordingFor
   if (i === null) return
   const combo = comboFrom(key, S.meta)
-  if (combo) appendCombo(layer(), i, combo)
-  setRecording(null)
+  if (!combo) return log(`can't bind that key (${key.code})`)
+  recordKey(layer(), i, combo, !S.recordedAny)
+  S.recordedAny = true
   render()
-  if (!combo) log(`can't bind that key (${key.code})`)
 })
 
 $('#layer-name').oninput = e => { layer().name = e.target.value; renderTabs(); renderFooter() }
@@ -256,6 +262,16 @@ $('#layer-button').onchange = e => {
   S.draft.layer_button = e.target.value === '' ? null : Number(e.target.value)
   render()
 }
+function renderHaptics () {
+  const slider = $('#haptics')
+  slider.disabled = S.haptics == null
+  if (S.haptics != null && document.activeElement !== slider) slider.value = S.haptics
+  $('#haptics-value').textContent = hapticsLabel(S.haptics == null ? null : Number(slider.value))
+}
+$('#haptics').oninput = e => { $('#haptics-value').textContent = hapticsLabel(Number(e.target.value)) }
+$('#haptics').onchange = e => window.dial.command({ cmd: 'haptics', value: Number(e.target.value) })
+$('#haptics').onblur = renderHaptics
+
 $('#identify').onclick = () => {
   if (S.identify) return stopIdentify(false)
   S.identify = startIdentify(S.active)
@@ -288,6 +304,10 @@ function onEvent (ev) {
     case 'layer':
       S.active = ev.index
       render()
+      break
+    case 'haptics':
+      S.haptics = ev.value
+      renderHaptics()
       break
     case 'connected':
       $('#connection').textContent = 'connected'

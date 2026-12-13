@@ -4,7 +4,7 @@
 Runs the real Daemon (config validation, saving, layers) without the SDK or a dial, and sends keys
 to a FakeClaudePrompt instead of the frontmost app. Extra commands for the test:
   {"cmd": "press", "index": n}   simulate pressing and releasing dial input n
-  {"cmd": "prompt"}              report the fake prompt's state as {"event": "prompt", ...}
+  {"cmd": "state"}               report {"event": "state", "prompt": {...}, "motor": n} (fake prompt, fake dial)
 """
 import argparse
 import dataclasses
@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, "scripts")]
 
 from dial_daemon import Daemon  # noqa: E402
-from tests.fakes import FakeClaudePrompt  # noqa: E402
+from tests.fakes import FakeClaudePrompt, fake_dial  # noqa: E402
 
 
 def main():
@@ -26,18 +26,21 @@ def main():
     args = ap.parse_args()
 
     prompt = FakeClaudePrompt()
+    dial = fake_dial(MotorStrength=255)
     daemon = Daemon(args.config, send=prompt.send, frontmost=lambda: "com.apple.Terminal",
-                    ignore_apps=args.ignore_app)
+                    ignore_apps=args.ignore_app, dial=dial)
+    dial.on_message = daemon.on_message
     daemon.announce()
     daemon.emit({"event": "accessibility", "trusted": True})
-    daemon.emit({"event": "connected"})
+    daemon.on_connect()
     for line in sys.stdin:
         cmd = json.loads(line)
         if cmd.get("cmd") == "press":
             for status in (1, 0):
                 daemon.on_message("fake", {"type": "deviceKeyEvent", "index": cmd["index"], "status": status})
-        elif cmd.get("cmd") == "prompt":
-            daemon.emit({"event": "prompt", **dataclasses.asdict(prompt)})
+        elif cmd.get("cmd") == "state":
+            daemon.emit({"event": "state", "prompt": dataclasses.asdict(prompt),
+                         "motor": dial.lib.settings["MotorStrength"]})
         else:
             daemon.command(cmd)
 
