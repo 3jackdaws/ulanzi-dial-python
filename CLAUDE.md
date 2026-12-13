@@ -51,4 +51,6 @@ Python control of the Ulanzi D100H dial on macOS via Ulanzi's own SDK. See READM
   Don't touch `setDeviceSN`/`UUID`, reboot, or firmware upgrade functions.
 - Don't test `claude_dial.press()` for real from an agent session: it types into the frontmost app,
   which is usually the session itself. Test `handle_event` with a fake `send` instead.
+- Tests assert state, not calls: use the stateful fakes in `tests/fakes.py` (`fake_dial`, which keeps
+  device settings, and `FakeClaudePrompt`) and check the resulting settings, UI state or prompt state.
 - Keep it dependency-free (stdlib + ctypes) and macOS-only.

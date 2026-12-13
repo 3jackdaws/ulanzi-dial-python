@@ -1,16 +1,7 @@
 import unittest
 
-import dial_tui
-from dial_tui import State, adjust_haptics, fmt_motor, fmt_status
-
-
-class FakeDial:
-    def __init__(self, ok=True):
-        self.ok, self.calls = ok, []
-
-    def call(self, name, *args):
-        self.calls.append((name, *args))
-        return self.ok
+from dial_tui import HAPTIC_STEP, State, adjust_haptics, fmt_motor, fmt_status
+from tests.fakes import DEVICE, fake_dial
 
 
 class StateTest(unittest.TestCase):
@@ -61,41 +52,42 @@ class FormatTest(unittest.TestCase):
 
 
 class HapticsTest(unittest.TestCase):
-    def state(self, value):
-        st = State()
-        st.connected = "dev"
-        st.status["deviceMotorStrength"] = {"type": "deviceMotorStrength", "value": value}
-        return st
+    def setup(self, value, known=True, connected=DEVICE):
+        """A dial with this motor strength, and TUI state that has (or hasn't) read it."""
+        dial, st = fake_dial(MotorStrength=value), State()
+        st.connected = connected
+        if known:
+            st.status["deviceMotorStrength"] = {"type": "deviceMotorStrength", "value": value}
+        return dial, st
+
+    def strengths(self, dial, st):
+        """(value on the device, value the TUI shows)"""
+        return dial.lib.settings["MotorStrength"], st.status.get("deviceMotorStrength", {}).get("value")
 
     def test_step_up_and_down(self):
-        dial, st = FakeDial(), self.state(128)
-        adjust_haptics(dial, st, dial_tui.HAPTIC_STEP)
-        self.assertEqual(dial.calls[-1], ("setDeviceMotorStrength", "dev", 128 + dial_tui.HAPTIC_STEP))
-        self.assertEqual(st.status["deviceMotorStrength"]["value"], 128 + dial_tui.HAPTIC_STEP)
+        dial, st = self.setup(128)
+        adjust_haptics(dial, st, HAPTIC_STEP)
+        self.assertEqual(self.strengths(dial, st), (128 + HAPTIC_STEP,) * 2)
+        adjust_haptics(dial, st, -HAPTIC_STEP)
+        self.assertEqual(self.strengths(dial, st), (128, 128))
 
     def test_clamped_to_range(self):
-        dial, st = FakeDial(), self.state(250)
+        dial, st = self.setup(250)
         adjust_haptics(dial, st, 16)
-        self.assertEqual(st.status["deviceMotorStrength"]["value"], 255)
-        st = self.state(5)
+        self.assertEqual(self.strengths(dial, st), (255, 255))
+        dial, st = self.setup(5)
         adjust_haptics(dial, st, -16)
-        self.assertEqual(st.status["deviceMotorStrength"]["value"], 0)
+        self.assertEqual(self.strengths(dial, st), (0, 0))
 
-    def test_no_write_at_limit(self):
-        dial = FakeDial()
-        adjust_haptics(dial, self.state(255), 16)
-        self.assertEqual(dial.calls, [])
-
-    def test_no_write_before_strength_is_known(self):
-        dial, st = FakeDial(), State()
-        st.connected = "dev"
+    def test_unchanged_before_strength_is_known(self):
+        dial, st = self.setup(128, known=False)
         adjust_haptics(dial, st, 16)
-        self.assertEqual(dial.calls, [])
+        self.assertEqual(self.strengths(dial, st), (128, None))
 
     def test_failed_write_keeps_old_value(self):
-        dial, st = FakeDial(ok=False), self.state(128)
+        dial, st = self.setup(128, connected="someone-else")
         adjust_haptics(dial, st, 16)
-        self.assertEqual(st.status["deviceMotorStrength"]["value"], 128)
+        self.assertEqual(self.strengths(dial, st), (128, 128))
 
 
 if __name__ == "__main__":
