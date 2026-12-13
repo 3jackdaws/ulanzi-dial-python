@@ -1,0 +1,5 @@
+__pycache__/
+# Ulanzi's proprietary SDK and installer: not redistributable, extract with `make lib`
+lib/
+*.pkg
+.DS_Store
