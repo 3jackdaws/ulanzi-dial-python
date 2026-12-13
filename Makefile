@@ -7,19 +7,26 @@ PKG_URL ?= https://www.ulanzistudio.com/deck/download/mac
 APP_LIB = /Applications/Ulanzi Studio.app/Contents/Frameworks/Ulanzi_Studio.dylib
 PKG_LIB = Ulanzi_Studio.pkg/Payload/Ulanzi Studio.app/Contents/Frameworks/Ulanzi_Studio.dylib
 
-.PHONY: tui claude info listen check lib test test-hw
+.PHONY: tui claude app info listen check lib test test-hw test-app
 
 tui: check
-	@$(PYTHON) dial_tui.py
+	@$(PYTHON) scripts/dial_tui.py
 
 claude: check
-	@$(PYTHON) claude_dial.py
+	@$(PYTHON) scripts/claude_dial.py
+
+# Settings app (Electron): layers + keybindings, runs scripts/dial_daemon.py
+app: check app/node_modules
+	@cd app && PYTHON=$(PYTHON) npm start --silent
+
+app/node_modules: app/package.json
+	@cd app && npm install --silent && touch node_modules
 
 info: check
-	@$(PYTHON) ulanzi.py info
+	@$(PYTHON) scripts/ulanzi.py info
 
 listen: check
-	@$(PYTHON) ulanzi.py listen
+	@$(PYTHON) scripts/ulanzi.py listen
 
 # Unit tests; no dial needed (hardware tests are skipped)
 test:
@@ -28,6 +35,11 @@ test:
 # Also run the tests against a connected dial (restores any setting it changes)
 test-hw: check
 	@ULANZI_HW=1 $(PYTHON) -m unittest discover -s tests -t . -v
+
+# Settings app tests, no dial needed: logic unit tests (node --test), then an end-to-end
+# smoke test of the real window against tests/fake_daemon.py
+test-app: app/node_modules
+	@cd app && node --test test/*.test.js && PYTHON=$(PYTHON) ./node_modules/.bin/electron test/smoke.js
 
 # Pull Ulanzi_Studio.dylib out of the official installer without installing it.
 # Uses a local .pkg (PKG=...) if there is one, otherwise downloads it (~280 MB, deleted afterwards).

@@ -4,10 +4,20 @@ Python control of the Ulanzi D100H dial on macOS via Ulanzi's own SDK. See READM
 
 ## Layout
 
-- `ulanzi.py` — `Dial` wrapper around the SDK + CLI. Everything else builds on it.
-- `dial_tui.py` — curses status/input viewer (`make tui`).
-- `claude_dial.py` — dial events → keypresses for Claude Code (`make claude`).
+- `scripts/` — the Python scripts; they import each other as top-level modules (tests put `scripts/` on `sys.path`).
+  - `ulanzi.py` — `Dial` wrapper around the SDK + CLI. Everything else builds on it.
+  - `dial_tui.py` — curses status/input viewer (`make tui`).
+  - `claude_dial.py` — dial events → keypresses for Claude Code (`make claude`); `press`, `handle_event`, `KEYCODES`.
+  - `dial_daemon.py` — layered bindings; JSON events on stdout, commands on stdin (protocol in its docstring).
+    Validates and writes the config, so the UI never touches the file.
+- `app/` — Electron settings UI (`make app`); spawns the daemon, only Node dependency is `electron`.
+  Keep the Python side dependency-free; Node stays inside `app/`.
 - `tests/` — stdlib `unittest`; `make test` (no hardware), `make test-hw` (real dial).
+  `fake_daemon.py` runs the real `Daemon` without a dial, for the app's smoke test.
+- `app/logic.js` — the window's pure logic (tested by `app/test/*.test.js`); `app/test/smoke.js` drives the
+  real window against the fake daemon. `make test-app` runs both; `main.js` reads `DIAL_DAEMON`,
+  `DIAL_CONFIG`, `DIAL_HIDDEN` for this.
+- `.github/workflows/test.yml` — CI on macOS (the scripts load macOS frameworks at import).
 - `lib/Ulanzi_Studio.dylib` — the SDK, **gitignored**; `make lib` downloads/extracts it.
 
 ## The SDK (Ulanzi_Studio.dylib)

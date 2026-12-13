@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>Ulanzi Dial</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Ulanzi Dial</h1>
+    <span id="connection" class="pill">starting…</span>
+  </header>
+
+  <div id="banners"></div>
+
+  <nav id="tabs"></nav>
+
+  <main>
+    <section class="device">
+      <div class="dial-photo" id="dial-photo">
+        <img src="img/Dial.png" alt="Ulanzi D100H" draggable="false">
+      </div>
+      <p class="hint" id="device-hint">Click an input to edit it. Inputs light up when you use the dial.</p>
+      <div class="device-actions">
+        <button id="identify" title="Match each spot on the picture to a button on your dial">Identify buttons</button>
+      </div>
+    </section>
+
+    <section class="editor">
+      <div class="layer-head">
+        <input id="layer-name" class="name" aria-label="Layer name" spellcheck="false">
+        <button id="activate" title="Make this the active layer">Activate</button>
+        <button id="delete-layer" class="danger" title="Delete this layer">Delete</button>
+      </div>
+
+      <table id="bindings">
+        <thead><tr><th>Input</th><th>Keys</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="hint">Keys look like <code>cmd+shift+z</code>; separate several with spaces, e.g. <code>esc esc</code>.
+        <b>Record</b> captures the next combo you press.</p>
+
+      <details id="apps-box">
+        <summary>Only type into… <span id="apps-summary"></span></summary>
+        <textarea id="apps" rows="5" spellcheck="false" placeholder="One bundle ID per line, e.g. com.apple.Terminal. Empty = any app."></textarea>
+        <div id="presets"></div>
+      </details>
+
+      <label class="row">Layer button
+        <select id="layer-button"></select>
+        <span class="hint">cycles layers, on every layer</span>
+      </label>
+    </section>
+  </main>
+
+  <footer>
+    <ul id="errors"></ul>
+    <div class="actions">
+      <button id="revert">Revert</button>
+      <button id="save" class="primary">Save</button>
+    </div>
+  </footer>
+
+  <details id="log-box">
+    <summary>Event log</summary>
+    <ol id="log"></ol>
+  </details>
+
+  <script src="logic.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>

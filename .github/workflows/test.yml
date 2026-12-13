@@ -1,0 +1,33 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    # macOS only: the scripts load CoreFoundation/ApplicationServices at import.
+    # No dial or vendor SDK here, so hardware tests skip and the app runs against a fake daemon.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Python tests
+        run: make test PYTHON=python
+
+      - name: Install app dependencies
+        run: npm ci
+        working-directory: app
+
+      - name: App tests
+        run: make test-app PYTHON=python

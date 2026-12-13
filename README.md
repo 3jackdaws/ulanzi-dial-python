@@ -22,23 +22,25 @@ installer) using `ctypes`. No third-party Python packages are needed.
 
 | Command | What it does |
 |---|---|
+| `make app` | Settings app: keybindings and layers, lives in the menu bar (needs Node; installs Electron on first run) |
 | `make tui` | Live terminal UI: status, input activity, event log. `+`/`-` adjust haptic strength |
 | `make claude` | Control Claude Code (or any terminal) with the dial, see below |
 | `make info` | Print firmware, battery, serial number, LED and haptic settings |
 | `make listen` | Print every event from the dial as JSON |
 
-`ulanzi.py` also works as a CLI for any SDK function:
+`scripts/ulanzi.py` also works as a CLI for any SDK function:
 
 ```sh
-./ulanzi.py get Battery                 # getDeviceBattery -> JSON reply
-./ulanzi.py set MotorStrength 128       # haptic strength, 0 (off) .. 255
-./ulanzi.py functions                   # list every get/set function in the SDK
-./ulanzi.py call <function> @ 1 2       # call any function; @ = the dial's ID
+scripts/ulanzi.py get Battery                 # getDeviceBattery -> JSON reply
+scripts/ulanzi.py set MotorStrength 128       # haptic strength, 0 (off) .. 255
+scripts/ulanzi.py functions                   # list every get/set function in the SDK
+scripts/ulanzi.py call <function> @ 1 2       # call any function; @ = the dial's ID
 ```
 
 …or as a library:
 
 ```python
+import sys; sys.path.insert(0, "scripts")
 from ulanzi import Dial
 
 dial = Dial()
@@ -61,7 +63,7 @@ The dial reports every input as `{"type": "deviceKeyEvent", "index": N, "status"
 
 ## Controlling Claude Code
 
-`claude_dial.py` turns dial events into keypresses for the frontmost app, but only when that app
+`scripts/claude_dial.py` turns dial events into keypresses for the frontmost app, but only when that app
 is a terminal or code editor (`TARGET_APPS`). Default bindings (`BINDINGS`):
 
 | Dial | Key | Claude Code |
@@ -77,11 +79,24 @@ is a terminal or code editor (`TARGET_APPS`). Default bindings (`BINDINGS`):
 macOS needs **Accessibility** permission for the app running the script (System Settings → Privacy &
 Security → Accessibility), otherwise the keys are silently dropped.
 
+## Settings app (layers)
+
+`make app` opens an Electron window for editing keybindings in **layers**. Each layer has its own
+bindings and an optional list of apps it may type into; the layer button (button 8 by default) cycles
+through them, and the menu bar shows the active one. Click **Record** next to an input and press a
+key combo to bind it. Settings are saved to `~/Library/Application Support/ulanzi-dial/bindings.json`.
+
+The app runs `scripts/dial_daemon.py`, which owns the dial and sends the keys; the window just edits its
+config over stdin/stdout. Give the app (Electron, while running from source) Accessibility permission.
+
 ## Tests
 
+CI (GitHub Actions, macOS) runs `make test` and `make test-app` on every push and pull request.
+
 ```sh
-make test      # unit tests, no dial needed
+make test      # Python unit tests, no dial needed
 make test-hw   # also run against a connected dial (any setting it changes is restored)
+make test-app  # settings app: logic unit tests + an end-to-end smoke test against a fake daemon
 ```
 
 ## Known limitations

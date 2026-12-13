@@ -6,13 +6,13 @@ BLE/HID and reports everything back as JSON messages through a callback. Getters
 async: getDeviceX(id) returns true when sent, the answer arrives as {"type": "deviceX", ...}.
 
 Usage:
-  ulanzi.py info                          battery, firmware, SN, LED, motor
-  ulanzi.py listen                        print every message from the dial
-  ulanzi.py get Battery                   -> getDeviceBattery
-  ulanzi.py set MotorStrength 128         -> setDeviceMotorStrength(id, 128)
-  ulanzi.py set DialMiniLedBrightness 50
-  ulanzi.py call getSdkVersion            call any exported function by name
-  ulanzi.py functions                     list exported get/set functions
+  scripts/ulanzi.py info                          battery, firmware, SN, LED, motor
+  scripts/ulanzi.py listen                        print every message from the dial
+  scripts/ulanzi.py get Battery                   -> getDeviceBattery
+  scripts/ulanzi.py set MotorStrength 128         -> setDeviceMotorStrength(id, 128)
+  scripts/ulanzi.py set DialMiniLedBrightness 50
+  scripts/ulanzi.py call getSdkVersion            call any exported function by name
+  scripts/ulanzi.py functions                     list exported get/set functions
 
 Close Ulanzi Studio first; it holds the same connection.
 """
@@ -22,10 +22,10 @@ import os
 import sys
 import time
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root
 LIB_PATHS = [
     os.environ.get("ULANZI_LIB", ""),
-    os.path.join(HERE, "lib", "Ulanzi_Studio.dylib"),
+    os.path.join(ROOT, "lib", "Ulanzi_Studio.dylib"),
     "/Applications/Ulanzi Studio.app/Contents/Frameworks/Ulanzi_Studio.dylib",
 ]
 CUSTOM_CODE = b"BF1C7D81"  # what Ulanzi Studio passes to sdkInit

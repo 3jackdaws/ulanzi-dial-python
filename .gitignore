@@ -3,3 +3,4 @@ __pycache__/
 lib/
 *.pkg
 .DS_Store
+app/node_modules/
