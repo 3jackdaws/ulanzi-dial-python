@@ -1,10 +1,13 @@
 # Homebrew python: Apple's /usr/bin/python3 has library validation and won't load the vendor dylib
 PYTHON ?= /opt/homebrew/bin/python3
-# Ulanzi Studio installer to extract the dylib from (download from ulanzi.com)
-PKG ?= $(firstword $(wildcard Mac_Apple_Ulanzi_Studio_*.pkg))
+# Ulanzi Studio installer to extract the dylib from; downloaded from PKG_URL if not present.
+# The dylib inside is universal (arm64 + x86_64), so the Apple build works for Intel too.
+PKG ?= $(firstword $(wildcard Mac_*_Ulanzi_Studio_*.pkg))
+PKG_URL ?= https://www.ulanzistudio.com/deck/download/mac
 APP_LIB = /Applications/Ulanzi Studio.app/Contents/Frameworks/Ulanzi_Studio.dylib
+PKG_LIB = Ulanzi_Studio.pkg/Payload/Ulanzi Studio.app/Contents/Frameworks/Ulanzi_Studio.dylib
 
-.PHONY: tui claude info listen check lib
+.PHONY: tui claude info listen check lib test test-hw
 
 tui: check
 	@$(PYTHON) dial_tui.py
@@ -18,11 +21,21 @@ info: check
 listen: check
 	@$(PYTHON) ulanzi.py listen
 
-# Pull Ulanzi_Studio.dylib out of the official installer without installing it
+# Unit tests; no dial needed (hardware tests are skipped)
+test:
+	@$(PYTHON) -m unittest discover -s tests -t . -v
+
+# Also run the tests against a connected dial (restores any setting it changes)
+test-hw: check
+	@ULANZI_HW=1 $(PYTHON) -m unittest discover -s tests -t . -v
+
+# Pull Ulanzi_Studio.dylib out of the official installer without installing it.
+# Uses a local .pkg (PKG=...) if there is one, otherwise downloads it (~280 MB, deleted afterwards).
 lib:
-	@test -n "$(PKG)" -a -f "$(PKG)" || { echo "put the Ulanzi Studio Mac .pkg here, or run: make lib PKG=/path/to/installer.pkg"; exit 1; }
-	@tmp=$$(mktemp -d) && pkgutil --expand-full "$(PKG)" "$$tmp/x" && mkdir -p lib \
-		&& cp "$$tmp/x/Ulanzi_Studio.pkg/Payload/Ulanzi Studio.app/Contents/Frameworks/Ulanzi_Studio.dylib" lib/; \
+	@tmp=$$(mktemp -d) && pkg="$(PKG)" \
+		&& if [ -z "$$pkg" ]; then echo "downloading Ulanzi Studio from $(PKG_URL)"; \
+			pkg="$$tmp/UlanziStudio.pkg"; curl -fL --progress-bar -o "$$pkg" "$(PKG_URL)"; fi \
+		&& pkgutil --expand-full "$$pkg" "$$tmp/x" && mkdir -p lib && cp "$$tmp/x/$(PKG_LIB)" lib/; \
 		rc=$$?; rm -rf "$$tmp"; test $$rc -eq 0 && echo "extracted lib/Ulanzi_Studio.dylib"; exit $$rc
 
 # Ulanzi Studio holds the dial connection; warn if it's running

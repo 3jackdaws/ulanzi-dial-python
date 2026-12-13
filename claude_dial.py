@@ -80,12 +80,37 @@ def press(combo):
         _cg.CFRelease(ev)
 
 
-def main():
-    for spec in BINDINGS.values():
+def bad_bindings(bindings):
+    """Return the key combos in bindings that press() can't send."""
+    bad = []
+    for spec in bindings.values():
         for combo in spec.split():
             *mods, key = combo.lower().split("+")
             if key not in KEYCODES or any(m not in MODIFIERS for m in mods):
-                sys.exit(f"bad binding {combo!r}")
+                bad.append(combo)
+    return bad
+
+
+def handle_event(msg, send=press, frontmost=frontmost_app, bindings=None, targets=TARGET_APPS):
+    """Turn one dial message into keypresses. Returns a log line, or None if ignored."""
+    bindings = BINDINGS if bindings is None else bindings
+    if msg.get("type") != "deviceKeyEvent" or msg.get("status") != 1:
+        return None  # act on press only
+    spec = bindings.get(msg.get("index"))
+    if not spec:
+        return f"unbound input {msg.get('index')}"
+    app = frontmost()
+    if targets is not None and app not in targets:
+        return f"skip {spec} (frontmost: {app})"
+    for combo in spec.split():
+        send(combo)
+    return f"{time.strftime('%H:%M:%S')} {msg['index']:>2} -> {spec}"
+
+
+def main():
+    bad = bad_bindings(BINDINGS)
+    if bad:
+        sys.exit(f"bad bindings: {bad}")
     if not _cg.AXIsProcessTrusted():
         print("warning: no Accessibility permission, keys will be dropped.\n"
               "  System Settings > Privacy & Security > Accessibility > enable your terminal app",
@@ -94,19 +119,9 @@ def main():
     dial = Dial()
 
     def on_message(dev, msg):
-        if msg.get("type") != "deviceKeyEvent" or msg.get("status") != 1:
-            return  # act on press only
-        spec = BINDINGS.get(msg.get("index"))
-        if not spec:
-            print(f"unbound input {msg.get('index')}", flush=True)
-            return
-        app = frontmost_app()
-        if TARGET_APPS is not None and app not in TARGET_APPS:
-            print(f"skip {spec} (frontmost: {app})", flush=True)
-            return
-        for combo in spec.split():
-            press(combo)
-        print(f"{time.strftime('%H:%M:%S')} {msg['index']:>2} -> {spec}", flush=True)
+        line = handle_event(msg)
+        if line:
+            print(line, flush=True)
 
     dial.on_message = on_message
     dev = dial.wait_connected()

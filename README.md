@@ -7,9 +7,13 @@ installer) using `ctypes`. No third-party Python packages are needed.
 
 ## Setup
 
-1. Download **Ulanzi Studio for Mac** from Ulanzi. Either install it, or put the `.pkg` in this
-   folder and run `make lib` to extract just the SDK into `lib/` without installing anything.
-   (The SDK is Ulanzi's proprietary code, so it isn't included in this repo.)
+1. Get the SDK. It's Ulanzi's proprietary code, so it isn't included in this repo. Either:
+   - run `make lib`, which downloads the Ulanzi Studio installer from Ulanzi (~280 MB), extracts
+     `Ulanzi_Studio.dylib` into `lib/` without installing anything, and deletes the installer, or
+   - `make lib PKG=/path/to/Mac_Apple_Ulanzi_Studio_*.pkg` to use an installer you already have, or
+   - install Ulanzi Studio; the SDK is then found in `/Applications` automatically.
+
+   The SDK is universal (Apple Silicon + Intel).
 2. Use a Python that can load third-party libraries, such as Homebrew's (`/opt/homebrew/bin/python3`,
    the Makefile default). Apple's `/usr/bin/python3` will probably refuse to load the SDK.
 3. Pair the dial over Bluetooth and **quit Ulanzi Studio**: only one program can use the dial at a time.
@@ -72,6 +76,13 @@ is a terminal or code editor (`TARGET_APPS`). Default bindings (`BINDINGS`):
 
 macOS needs **Accessibility** permission for the app running the script (System Settings → Privacy &
 Security → Accessibility), otherwise the keys are silently dropped.
+
+## Tests
+
+```sh
+make test      # unit tests, no dial needed
+make test-hw   # also run against a connected dial (any setting it changes is restored)
+```
 
 ## Known limitations
 
