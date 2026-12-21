@@ -1,6 +1,6 @@
 import unittest
 
-from dictation import Commands, Dictation, TalkButton
+from dictation import Commands, Dictation, TalkButton, punctuate
 from tests.fakes import FakeTextPrompt
 
 
@@ -51,6 +51,35 @@ class DictationTest(unittest.TestCase):
         self.say("Run the tests")
         self.d.clear()
         self.assertEqual(self.prompt.text, "typed by hand: ")
+
+
+class PunctuateTest(unittest.TestCase):
+    """Spoken punctuation, as the speech model writes it, becomes the character."""
+
+    def test_closers_attach_to_the_word_before(self):
+        self.assertEqual(punctuate("Does it pass, question mark."), "Does it pass?")
+        self.assertEqual(punctuate("Run the tests comma then lint period"), "Run the tests, then lint.")
+        self.assertEqual(punctuate("Wow exclamation point"), "Wow!")
+
+    def test_sentence_enders_capitalise_what_follows(self):
+        self.assertEqual(punctuate("Fix it period then run the tests"), "Fix it. Then run the tests")
+
+    def test_dashes_and_parentheses(self):
+        for said in ("one m dash two", "one, em-dash, two", "one M-dash two", "one emdash two"):
+            self.assertEqual(punctuate(said), "one—two", said)
+        self.assertEqual(punctuate("the tests open paren all of them close paren pass"),
+                         "the tests (all of them) pass")
+
+    def test_only_whole_words(self):
+        self.assertEqual(punctuate("Update the dashboard and the comma-separated list"),
+                         "Update the dashboard and the comma-separated list")
+
+    def test_a_phrase_of_its_own_joins_the_one_before(self):
+        prompt = FakeTextPrompt()
+        d = Dictation(prompt)
+        d.phrases += ["Run the tests", "Question mark.", "and then lint"]
+        d.render("m dash")
+        self.assertEqual(prompt.text, "Run the tests? And then lint—")
 
 
 class TalkButtonTest(unittest.TestCase):

@@ -33,7 +33,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "scripts")]
 
-from dictation import Commands, Dictation, TalkButton  # noqa: E402
+from dictation import Commands, Dictation, TalkButton, punctuate  # noqa: E402
 
 SAMPLE_RATE = 16000
 BLOCK = 2560  # 160 ms = 5 Silero VAD frames
@@ -143,7 +143,7 @@ class VoiceInput:
 
     def show(self, partial=""):
         self.dictation.render(partial)
-        self.emit({"event": "transcript", "text": self.dictation.committed(), "partial": partial})
+        self.emit({"event": "transcript", "text": self.dictation.committed(), "partial": punctuate(partial)})
 
     # -- speech
 

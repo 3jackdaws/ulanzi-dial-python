@@ -86,6 +86,7 @@ no Save, and the model takes about half a minute to load. macOS asks for microph
 | … "submit" | Press Enter. |
 | "scratch that" | Delete the last phrase. |
 | "cancel" | Delete everything dictated and stop listening. |
+| "period", "comma", "question mark", … | Type the character instead of the word. Also "exclamation point", "colon", "semicolon", "m dash" (—), "ellipsis" (…) and "open/close paren". |
 
 Text is typed as you speak and corrects itself as each phrase finishes. Each phrase takes about 0.3 s to
 transcribe on an M3 Ultra. After 20 s of silence, listening stops and the text stays in the prompt.

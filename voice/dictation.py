@@ -10,6 +10,40 @@ from dataclasses import dataclass, field
 SPELLINGS = {"claude": r"claude|claud|clawed|clawd|cloud|clod|klaud|klod|clyde"}
 
 
+# Punctuation said out loud -> the character. The speech model adds its own commas and periods around
+# the words ("tests, question mark."), so those go too. Closers attach to the word before, openers to
+# the word after, dashes to both.
+CLOSERS = [("?", r"question mark"), ("!", r"exclamation (?:mark|point)"), (".", r"period|full stop"),
+           (",", r"comma"), (";", r"semi-?colon"), (":", r"colon"), ("…", r"ellipsis|dot dot dot"),
+           (")", r"close (?:paren|parenthesis|bracket)")]
+OPENERS = [("(", r"open (?:paren|parenthesis|bracket)")]
+DASHES = [("—", r"(?:em|m)[\s-]?dash")]
+SENTENCE_END = "\ue000"  # marks an inserted . ? ! so the next word gets a capital
+W = r"(?<![\w-])(?:{})(?![\w-])"  # a whole word: not part of "dashboard" or "comma-separated"
+SPOKEN = ([(re.compile(r"[\s,.]*" + W.format(w) + r"[.,]*", re.I), ch + (SENTENCE_END if ch in ".?!" else ""))
+           for ch, w in CLOSERS]
+          + [(re.compile(W.format(w) + r"[.,]*\s*", re.I), ch) for ch, w in OPENERS]
+          + [(re.compile(r"[\s,.]*" + W.format(w) + r"[.,]*\s*", re.I), ch) for ch, w in DASHES])
+ATTACH_LEFT = ".?!,;:…)—"  # no space before these
+
+
+def punctuate(text):
+    """Turn spoken punctuation into characters: "run the tests question mark" -> "run the tests?"."""
+    for pattern, ch in SPOKEN:
+        text = pattern.sub(ch, text)
+    text = re.sub(SENTENCE_END + r"(\s*)([a-z])", lambda m: m[1] + m[2].upper(), text)
+    return text.replace(SENTENCE_END, "")
+
+
+def join(text, more):
+    """Two pieces of dictation as one, spaced the way punctuation wants."""
+    if not text or not more:
+        return text or more
+    if more[0] in ATTACH_LEFT or text[-1] in "(—":
+        return text + more
+    return f"{text} {more}"
+
+
 def words(text):
     return re.findall(r"[a-z0-9']+", text.lower())
 
@@ -81,16 +115,17 @@ class Dictation:
 
     def committed(self):
         out = ""
-        for p in filter(None, self.phrases):
-            if out and out[-1] not in ".?!,;:" and p[0].isupper():
+        for p in filter(None, map(punctuate, self.phrases)):
+            if out and out[-1] not in ATTACH_LEFT + "(" and p[0].isupper():
                 out += "."  # the model often drops a phrase's final period
-            out = f"{out} {p}" if out else p
+            elif out and out[-1] in ".?!":
+                p = p[0].upper() + p[1:]  # e.g. after "question mark" said on its own
+            out = join(out, p)
         return out
 
     def render(self, partial=""):
         """Make the prompt show the committed phrases plus partial. False if the target isn't ready."""
-        base = self.committed()
-        want = f"{base} {partial}" if base and partial else base or partial
+        want = join(self.committed(), punctuate(partial))
         if want == self.shown:
             return True
         if not self.target.ready():
