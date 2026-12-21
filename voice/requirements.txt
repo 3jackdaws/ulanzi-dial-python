@@ -1,0 +1,9 @@
+# Voice input's own environment (make voice-setup); the rest of the repo stays dependency-free.
+nemo_toolkit[asr] @ git+https://github.com/NVIDIA/NeMo.git
+# NeMo still uses torch.jit.script, which torch 2.12+ removed
+torch>=2.6,<2.12
+torchaudio>=2.6,<2.12
+peft
+sounddevice>=0.4.6
+numpy
+silero-vad>=5.1

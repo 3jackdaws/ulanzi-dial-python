@@ -7,7 +7,7 @@ PKG_URL ?= https://www.ulanzistudio.com/deck/download/mac
 APP_LIB = /Applications/Ulanzi Studio.app/Contents/Frameworks/Ulanzi_Studio.dylib
 PKG_LIB = Ulanzi_Studio.pkg/Payload/Ulanzi Studio.app/Contents/Frameworks/Ulanzi_Studio.dylib
 
-.PHONY: tui claude app info listen check lib test test-hw test-app
+.PHONY: tui claude app info listen check lib test test-hw test-app voice voice-setup
 
 tui: check
 	@$(PYTHON) scripts/dial_tui.py
@@ -21,6 +21,14 @@ app: check app/node_modules
 
 app/node_modules: app/package.json
 	@cd app && npm install --silent && touch node_modules
+
+# Voice input's own Python environment (needs uv); the speech model (~5 GB) downloads on first use
+voice-setup:
+	@cd voice && uv venv -q --python 3.12 && uv pip install -r requirements.txt
+
+# Voice input without the app: types into the frontmost terminal (give the terminal Microphone + Accessibility)
+voice:
+	@voice/.venv/bin/python voice/voice.py
 
 info: check
 	@$(PYTHON) scripts/ulanzi.py info

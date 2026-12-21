@@ -1,21 +1,24 @@
 // Settings window: edits a draft of the daemon's config and sends it back with "save".
 const {
   ORDER, BUTTON_SPOTS, KNOB_SPOTS, GUESS, badCombos: badCombosFor, problems, comboFrom, setBinding, recordKey,
-  hapticsLabel,
-  addLayer, setApps, validLayout, startIdentify, identifyPress: recordIdentify
+  hapticsLabel, voiceStatus,
+  addLayer, setApps, appsSummary, validLayout, startIdentify, identifyPress: recordIdentify
 } = window.logic
 const LAYOUT_KEY = 'dial-layout'
 
 const S = {
-  meta: { keys: [], modifiers: [], inputs: {}, presets: {} },
+  meta: { keys: [], modifiers: [], actions: [], inputs: {}, presets: {} },
   saved: null, // config as the daemon has it
   draft: null, // config being edited
   errors: [],
-  view: 0, // layer shown in the editor
+  view: 0, // layer shown in the editor, -1 for the default bindings
   active: 0, // layer the daemon is using
   recordingFor: null,
   recordedAny: false, // has the current recording replaced the old binding yet
   haptics: null, // strength on the dial, 0..255
+  voice: null, // last {event: 'voice', state, reason} from voice input
+  transcript: null, // { text, partial } being dictated
+  front: null, // { app, name } of the last app in front other than this one
   layout: loadLayout(), // spot id -> input index
   identify: null // { step, layout, layer } while identifying buttons
 }
@@ -36,7 +39,9 @@ const el = (tag, props = {}, ...kids) => {
 }
 const clone = x => JSON.parse(JSON.stringify(x))
 const inputName = i => S.meta.inputs[i] || `input ${i}`
-const layer = () => S.draft.layers[S.view]
+const layer = () => S.view < 0 ? S.draft.default : S.draft.layers[S.view]
+// What an input the shown layer leaves unbound falls back to.
+const inherited = i => S.view < 0 ? null : S.draft.default.bindings[i] || null
 const dirty = () => JSON.stringify(S.draft) !== JSON.stringify(S.saved)
 
 const badCombos = spec => badCombosFor(spec, S.meta)
@@ -50,6 +55,7 @@ function render () {
   renderDevice()
   renderBindings()
   renderLayerSettings()
+  renderVoice()
   renderFooter()
 }
 
@@ -59,6 +65,11 @@ function renderTabs () {
     title: i === S.active ? 'Active layer' : '',
     onclick: () => { S.view = i; render() }
   }, l.name || `Layer ${i + 1}`))
+  const def = el('button', {
+    className: 'tab default' + (S.view < 0 ? ' selected' : ''),
+    title: 'Bindings every layer uses for the inputs it leaves empty',
+    onclick: () => { S.view = -1; render() }
+  }, 'Default')
   const add = el('button', {
     className: 'tab add',
     title: 'Add a layer',
@@ -68,11 +79,18 @@ function renderTabs () {
       $('#layer-name').select()
     }
   }, '+')
-  $('#tabs').replaceChildren(...tabs, add)
+  $('#tabs').replaceChildren(def, ...tabs, add)
 }
 
+// the dial picture's label for a button that does the same on every layer, instead of its binding
+const SPECIAL_LABELS = { talk: '🎙 talk', wake: '🎙 wake', layer: '⇄ layer' }
+const special = i => SPECIAL_LABELS[roleOf(i)]
+
 function renderDevice () {
-  const label = i => S.draft.layer_button === i ? '⇄ layer' : (layer().bindings[i] || '—')
+  const label = i => special(i) || (layer().bindings[i] || inherited(i) || '—')
+  const chip = (i, ...kids) => el('span', {
+    className: 'chip' + (!special(i) && !layer().bindings[i] && inherited(i) ? ' inherited' : '')
+  }, ...kids)
   const place = (node, [left, top, width, height]) => {
     Object.assign(node.style, { left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` })
     return node
@@ -85,7 +103,7 @@ function renderDevice () {
       title: `${inputName(sp.index)}: ${label(sp.index)}`,
       onclick: e => { e.stopPropagation(); focusRow(sp.index) }
     }, ...(sp.arrow ? [el('span', { className: 'arrow' }, sp.arrow)] : []),
-    el('span', { className: 'chip' }, label(sp.index)))
+    chip(sp.index, label(sp.index)))
     node.dataset.index = sp.index
     return place(node, sp.box)
   })
@@ -96,7 +114,7 @@ function renderDevice () {
         target === sp && 'identify-target'].filter(Boolean).join(' '),
       title: `${sp.label} — ${inputName(i)}: ${label(i)}`,
       onclick: () => focusRow(i)
-    }, el('span', { className: 'chip' }, el('b', {}, String(i)), ' ', label(i)))
+    }, chip(i, el('b', {}, String(i)), ' ', label(i)))
     node.dataset.index = i
     return place(node, sp.box)
   })
@@ -125,12 +143,82 @@ function stopIdentify (done) {
   render()
 }
 
+// what an input can do besides typing keys: [value, menu label, description]
+const MEDIA = [
+  ['playpause', 'Play/pause', 'plays or pauses media'],
+  ['nexttrack', 'Next track', 'skips to the next track'],
+  ['prevtrack', 'Previous track', 'goes back a track'],
+  ['volumeup', 'Volume up', 'turns the volume up'],
+  ['volumedown', 'Volume down', 'turns the volume down'],
+  ['mute', 'Mute', 'mutes or unmutes'],
+  ['brightnessup', 'Brightness up', 'brightens the screen'],
+  ['brightnessdown', 'Brightness down', 'dims the screen']
+]
+const VOICE_ACTIONS = [
+  ['voice:toggle', 'Listen on/off', 'starts or stops listening'],
+  ['voice:submit', 'Submit', 'presses Enter on what was dictated'],
+  ['voice:cancel', 'Cancel', 'deletes what was dictated']
+]
+const BINDING_ROLES = [...MEDIA, ...VOICE_ACTIONS] // set as this layer's binding
+const EVERY_LAYER = [
+  ['talk', 'Talk', 'hold to dictate, tap to toggle'],
+  ['wake', 'Wake phrase on/off', 'toggles the wake phrase'],
+  ['layer', 'Next layer', 'cycles layers']
+]
+const KNOB_TURNS = [9, 10] // no release, so no holding them to talk
+
+function roleOf (i) {
+  const v = S.saved.voice
+  if (v.enabled && v.talk_button === i) return 'talk'
+  if (v.enabled && v.wake_button === i) return 'wake'
+  if (S.draft.layer_button === i) return 'layer'
+  const spec = (layer().bindings[i] || '').toLowerCase()
+  return BINDING_ROLES.some(([a]) => a === spec) ? spec : 'keys'
+}
+
+function setRole (i, role) {
+  const v = S.saved.voice
+  const voice = {}
+  if (v.talk_button === i || role === 'talk') voice.talk_button = role === 'talk' ? i : null
+  if (v.wake_button === i || role === 'wake') voice.wake_button = role === 'wake' ? i : null
+  if (Object.keys(voice).length) setVoice(voice) // applies at once, on every layer
+  if (S.draft.layer_button === i || role === 'layer') S.draft.layer_button = role === 'layer' ? i : null
+  const spec = (layer().bindings[i] || '').toLowerCase()
+  if (BINDING_ROLES.some(([a]) => a === role)) setBinding(layer(), i, role)
+  else if (BINDING_ROLES.some(([a]) => a === spec)) setBinding(layer(), i, '')
+  render()
+  if (role === 'keys') $(`#row-${i} input`)?.focus()
+}
+
+function roleMenu (i, role) {
+  const option = ([value, label], disabled) => el('option', { value, disabled }, label)
+  const voiceOff = !S.saved.voice.enabled
+  const select = el('select', {
+    className: 'role',
+    title: 'What this input does',
+    onchange: () => setRole(i, select.value)
+  },
+  option(['keys', 'Keys']),
+  el('optgroup', { label: 'Media, this layer' }, ...MEDIA.map(a => option(a))),
+  el('optgroup', { label: voiceOff ? 'Voice (turn on Voice input below)' : 'Voice, this layer' },
+    ...VOICE_ACTIONS.map(a => option(a, voiceOff))),
+  el('optgroup', { label: 'Every layer' },
+    ...EVERY_LAYER.map(a => option(a, a[0] !== 'layer' && (voiceOff || (a[0] === 'talk' && KNOB_TURNS.includes(i)))))))
+  select.value = role
+  return select
+}
+
 function renderBindings () {
   const rows = ORDER.map(i => {
     const tr = el('tr', { id: `row-${i}` })
-    tr.append(el('th', {}, inputName(i)))
-    if (S.draft.layer_button === i) {
-      tr.append(el('td', { className: 'muted', colSpan: 2 }, 'switches to the next layer'))
+    const role = roleOf(i)
+    tr.append(el('th', {}, inputName(i)), el('td', {}, roleMenu(i, role)))
+    if (role !== 'keys') {
+      const [, , what] = [...BINDING_ROLES, ...EVERY_LAYER].find(([r]) => r === role)
+      const clear = el('button', { className: 'clear', title: 'Back to keys', onclick: () => setRole(i, 'keys') }, '✕')
+      const tag = EVERY_LAYER.some(([r]) => r === role) ? [' ', el('span', { className: 'tag' }, 'all layers')] : []
+      tr.append(el('td', { className: 'muted' }, what, ...tag),
+        el('td', { className: 'row-actions' }, clear))
       return tr
     }
     const spec = layer().bindings[i] || ''
@@ -138,7 +226,7 @@ function renderBindings () {
     const input = el('input', {
       value: spec,
       spellcheck: false,
-      placeholder: 'unbound',
+      placeholder: inherited(i) ? `${inherited(i)}  (from Default)` : 'unbound',
       className: bad.length ? 'invalid' : '',
       title: bad.length ? `Can't send: ${bad.join(', ')}` : '',
       oninput: () => {
@@ -169,6 +257,15 @@ function renderBindings () {
 }
 
 function renderLayerSettings () {
+  $('.editor').classList.toggle('default-view', S.view < 0)
+  if (S.view >= 0) renderLayerHead()
+  const select = $('#layer-button')
+  select.replaceChildren(el('option', { value: '' }, 'none'),
+    ...ORDER.map(i => el('option', { value: String(i), selected: S.draft.layer_button === i }, inputName(i))))
+  if (S.draft.layer_button == null) select.value = ''
+}
+
+function renderLayerHead () {
   const l = layer()
   const name = $('#layer-name')
   if (document.activeElement !== name) name.value = l.name
@@ -178,18 +275,68 @@ function renderLayerSettings () {
 
   const apps = $('#apps')
   if (document.activeElement !== apps) apps.value = (l.apps || []).join('\n')
-  $('#apps-summary').textContent = l.apps && l.apps.length ? `${l.apps.length} apps` : 'any app'
+  $('#apps-summary').textContent = appsSummary(l)
+  renderAuto()
+  const f = S.front
+  const listed = f && (l.apps || []).includes(f.app)
   $('#presets').replaceChildren(
+    ...(f ? [el('button', {
+      className: 'front-app',
+      disabled: listed,
+      title: listed ? `${f.app} is already listed` : `Add ${f.app}, the last app you used`,
+      onclick: () => { l.apps = [...(l.apps || []), f.app]; render() }
+    }, '+ ', el('b', {}, f.name))] : []),
     ...Object.entries(S.meta.presets).map(([label, ids]) => el('button', {
       onclick: () => { l.apps = [...ids]; render() }
     }, label)),
     el('button', { onclick: () => { l.apps = null; render() } }, 'Any app'))
-
-  const select = $('#layer-button')
-  select.replaceChildren(el('option', { value: '' }, 'none'),
-    ...ORDER.map(i => el('option', { value: String(i), selected: S.draft.layer_button === i }, inputName(i))))
-  if (S.draft.layer_button == null) select.value = ''
 }
+
+function renderVoice () {
+  const v = S.saved.voice // applied at once, not part of the draft
+  $('#voice-enabled').checked = v.enabled
+  $('#voice').classList.toggle('on', v.enabled)
+  $('#voice-wake-on').checked = v.wake
+  $('#voice-wake').disabled = !v.wake
+  for (const [id, key] of [['#voice-wake', 'wake_word'], ['#voice-submit', 'submit_word']]) {
+    if (document.activeElement !== $(id)) $(id).value = v[key]
+  }
+  const [text, cls, tip] = voiceStatus(S.voice, v.wake && v.wake_word)
+  const pill = $('#voice-state')
+  pill.textContent = text
+  pill.className = `pill ${cls}`
+  pill.title = tip
+  const state = S.voice && S.voice.state
+  const listen = $('#voice-listen')
+  listen.disabled = !['idle', 'listening', 'stopped'].includes(state)
+  listen.textContent = state === 'listening' ? 'Stop' : state === 'stopped' ? 'Restart' : 'Listen'
+  listen.classList.toggle('on', state === 'listening')
+
+  const out = $('#voice-text')
+  const t = S.transcript
+  out.classList.toggle('live', !!(t && (t.text || t.partial)))
+  if (t && (t.text || t.partial)) {
+    out.replaceChildren(t.text + (t.text && t.partial ? ' ' : ''), el('span', { className: 'partial' }, t.partial))
+  } else if (state === 'missing' || state === 'stopped') {
+    out.textContent = S.voice.reason
+  } else {
+    const start = [v.wake && `say “${v.wake_word}”`, v.talk_button != null && `hold ${inputName(v.talk_button)}`]
+      .filter(Boolean).join(' or ')
+    const intro = start ? start[0].toUpperCase() + start.slice(1) : 'Click Listen'
+    out.textContent = v.enabled
+      ? `${intro}, talk, then say “${v.submit_word}”. Text goes into the terminal in front. ` +
+        '“Scratch that” undoes a phrase, “cancel” all of it.'
+      : 'Dictate to Claude Code, transcribed on this Mac with NVIDIA Canary-Qwen 2.5B.'
+  }
+}
+
+const setVoice = settings => window.dial.command({ cmd: 'voice', settings })
+$('#voice-enabled').onchange = e => setVoice({ enabled: e.target.checked })
+$('#voice-wake').onchange = e => setVoice({ wake_word: e.target.value }) // on Enter or leaving the field
+$('#voice-wake-on').onchange = e => setVoice({ wake: e.target.checked })
+$('#voice-submit').onchange = e => setVoice({ submit_word: e.target.value })
+$('#voice-listen').onclick = () =>
+  window.dial.voice({ cmd: S.voice && S.voice.state === 'stopped' ? 'restart' : 'toggle' })
 
 function renderFooter () {
   const local = problems(S.draft, S.meta)
@@ -242,20 +389,34 @@ function setRecording (i) {
   renderBindings()
 }
 
-window.dial.onRecorded(key => {
+// A key pressed while recording: from the daemon's event tap, or (without one) from the window.
+function addRecorded (combo, what) {
   const i = S.recordingFor
   if (i === null) return
-  const combo = comboFrom(key, S.meta)
-  if (!combo) return log(`can't bind that key (${key.code})`)
+  if (!combo) return log(`can't bind that key (${what})`)
   recordKey(layer(), i, combo, !S.recordedAny)
   S.recordedAny = true
   render()
-})
+}
+window.dial.onRecorded(key => addRecorded(comboFrom(key, S.meta), key.code))
+window.dial.onStopRecording(() => { if (S.recordingFor !== null) setRecording(null) })
 
 $('#layer-name').oninput = e => { layer().name = e.target.value; renderTabs(); renderFooter() }
 $('#apps').oninput = e => {
   setApps(layer(), e.target.value)
-  $('#apps-summary').textContent = layer().apps ? `${layer().apps.length} apps` : 'any app'
+  $('#apps-summary').textContent = appsSummary(layer())
+  renderAuto()
+  renderFooter()
+}
+function renderAuto () {
+  const auto = $('#auto')
+  auto.checked = !!layer().auto
+  auto.disabled = !layer().apps // "any app" would grab every app
+  auto.parentElement.title = auto.disabled ? 'List some apps first' : ''
+}
+$('#auto').onchange = e => {
+  layer().auto = e.target.checked
+  $('#apps-summary').textContent = appsSummary(layer())
   renderFooter()
 }
 $('#layer-button').onchange = e => {
@@ -294,7 +455,7 @@ document.addEventListener('mousedown', e => {
 function onEvent (ev) {
   switch (ev.event) {
     case 'config':
-      S.meta = { keys: ev.keys, modifiers: ev.modifiers, inputs: ev.inputs, presets: ev.presets || {} }
+      S.meta = { keys: ev.keys, modifiers: ev.modifiers, actions: ev.actions || [], inputs: ev.inputs, presets: ev.presets || {} }
       S.saved = ev.config
       S.errors = ev.errors
       if (!S.draft || !ev.errors.length) S.draft = clone(ev.config) // keep a rejected draft for fixing
@@ -323,6 +484,13 @@ function onEvent (ev) {
       if (ev.status === 1) flash(ev.index)
       if (ev.action) log(`${inputName(ev.index)}: ${ev.action}`)
       break
+    case 'recorded':
+      addRecorded(ev.combo, `keycode ${ev.keycode}`)
+      break
+    case 'front':
+      S.front = { app: ev.app, name: ev.name }
+      if (S.draft && S.view >= 0) renderLayerHead()
+      break
     case 'accessibility':
       banner('ax-banner', ev.trusted ? null
         : 'macOS is blocking keypresses: give this app Accessibility permission, then restart it.',
@@ -333,6 +501,31 @@ function onEvent (ev) {
       $('#connection').className = 'pill bad'
       banner('exit-banner', ev.restarting ? 'The dial helper stopped; restarting…' : 'The dial helper stopped.',
         ev.restarting ? null : el('button', { onclick: () => window.dial.restart() }, 'Restart'))
+      break
+    case 'voice-settings':
+      S.saved.voice = ev.voice
+      if (S.draft) S.draft.voice = clone(ev.voice) // not an unsaved edit
+      render() // buttons on the dial picture may have changed
+      break
+    case 'voice':
+      S.voice = ev
+      if (ev.state !== 'listening') S.transcript = null
+      if (S.draft) renderVoice()
+      break
+    case 'transcript':
+      S.transcript = ev
+      if (S.draft) renderVoice()
+      break
+    case 'submitted':
+      log(`voice sent: ${ev.text}`)
+      break
+    case 'blocked':
+      log(`voice: not typing into ${ev.app || 'that app'}; bring the terminal with Claude Code to the front`)
+      break
+    case 'voice-error':
+      log(`voice: ${ev.message}`)
+      banner('voice-banner', /microphone/.test(ev.message) ? ev.message : null,
+        el('button', { onclick: () => window.dial.openMicrophone() }, 'Open Settings'))
       break
     case 'error':
       banner('error-banner', ev.message)

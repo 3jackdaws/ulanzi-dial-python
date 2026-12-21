@@ -26,9 +26,10 @@
     BracketRight: ']', Semicolon: ';', Quote: "'", Backslash: '\\', Comma: ',', Period: '.', Slash: '/', Backquote: '`'
   }
 
-  // Combos in a binding spec ("cmd+z esc") that the daemon can't send.
+  // Combos in a binding spec ("cmd+z esc") that the daemon can't send (voice actions are fine).
   function badCombos (spec, meta) {
     return spec.split(/\s+/).filter(Boolean).filter(combo => {
+      if ((meta.actions || []).includes(combo.toLowerCase())) return false
       const parts = combo.toLowerCase().split('+')
       const key = parts.pop()
       return !meta.keys.includes(key) || parts.some(m => !meta.modifiers.includes(m))
@@ -38,6 +39,7 @@
   // Every unsendable combo in a config, as messages.
   function problems (config, meta) {
     const out = []
+    for (const c of badCombos(Object.values(config.default.bindings).join(' '), meta)) out.push(`Default: can't send '${c}'`)
     for (const l of config.layers) {
       for (const spec of Object.values(l.bindings)) {
         for (const c of badCombos(spec, meta)) out.push(`${l.name}: can't send '${c}'`)
@@ -77,14 +79,34 @@
     return value === 0 ? 'off' : `${Math.round(value / 255 * 100)}%`
   }
 
+  // The voice pill for a {event: 'voice', state, reason} event: [text, class, tooltip].
+  function voiceStatus (ev, wakeWord) {
+    const state = ev ? ev.state : 'off'
+    const reason = (ev && ev.reason) || ''
+    switch (state) {
+      case 'loading': return ['loading model…', '', 'The speech model takes about half a minute to load']
+      case 'idle': return wakeWord ? [`say “${wakeWord}”`, 'ok', reason] : ['ready', 'ok', reason || 'Wake phrase off']
+      case 'listening': return ['listening', 'bad', reason]
+      case 'missing': return ['not installed', 'bad', reason]
+      case 'stopped': return ['stopped', 'bad', reason]
+      default: return ['off', '', '']
+    }
+  }
+
   function addLayer (config) {
-    config.layers.push({ name: `Layer ${config.layers.length + 1}`, apps: null, bindings: {} })
+    config.layers.push({ name: `Layer ${config.layers.length + 1}`, apps: null, auto: false, bindings: {} })
     return config.layers.length - 1
   }
 
   function setApps (layer, text) {
     const ids = text.split(/[\s,]+/).filter(Boolean)
     layer.apps = ids.length ? ids : null
+  }
+
+  // The collapsed "Only type into…" box's summary.
+  function appsSummary (layer) {
+    if (!layer.apps || !layer.apps.length) return 'any app'
+    return `${layer.apps.length} apps` + (layer.auto ? ', switches here' : '')
   }
 
   // A complete spot -> input layout, or null.
@@ -109,6 +131,6 @@
 
   Object.assign(exports, {
     ORDER, BUTTONS, BUTTON_SPOTS, KNOB_SPOTS, GUESS, badCombos, problems, comboFrom, setBinding,
-    appendCombo, recordKey, hapticsLabel, addLayer, setApps, validLayout, startIdentify, identifyPress
+    appendCombo, recordKey, hapticsLabel, voiceStatus, addLayer, setApps, appsSummary, validLayout, startIdentify, identifyPress
   })
 })(typeof module !== 'undefined' ? module.exports : (window.logic = {}))

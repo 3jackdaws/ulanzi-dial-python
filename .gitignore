@@ -4,3 +4,4 @@ lib/
 *.pkg
 .DS_Store
 app/node_modules/
+voice/.venv/

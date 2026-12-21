@@ -8,8 +8,19 @@ Python control of the Ulanzi D100H dial on macOS via Ulanzi's own SDK. See READM
   - `ulanzi.py` — `Dial` wrapper around the SDK + CLI. Everything else builds on it.
   - `dial_tui.py` — curses status/input viewer (`make tui`).
   - `claude_dial.py` — dial events → keypresses for Claude Code (`make claude`); `press`, `handle_event`, `KEYCODES`.
+    `MEDIA_KEYS` (play/pause, volume…) are posted as NSEvent system-defined events and go to any app.
   - `dial_daemon.py` — layered bindings; JSON events on stdout, commands on stdin (protocol in its docstring).
     Validates and writes the config, so the UI never touches the file.
+  - `keytap.py` — CGEventTap the daemon runs while the app records a binding, so shortcuts macOS keeps
+    from apps (cmd+tab, ctrl+left) can be recorded. It swallows all keys: the app stops recording on blur.
+- `voice/` — voice input (`make voice`, or run by the app). The one exception to dependency-free: it has its
+  own venv (`make voice-setup`, gitignored `voice/.venv`) with NeMo/PyTorch for NVIDIA Canary-Qwen 2.5B.
+  `voice.py` speaks a JSON protocol like the daemon's (docstring). `dictation.py` holds the logic without the
+  ML stack, so `tests/` can test it. It types with `claude_dial.type_text` (CGEvent unicode strings).
+  The daemon turns `voice:*` bindings into `voice-cmd` events, and `main.js` relays them to the voice
+  process, which it starts, restarts and stops from the config's `voice` section. The voice settings'
+  `talk_button` (press/release → hold-to-talk or tap) and `wake_button` (toggles `wake`) override bindings
+  on every layer, like `layer_button`. Only a wake/submit word change restarts the process (model reload).
 - `app/` — Electron settings UI (`make app`); spawns the daemon, only Node dependency is `electron`.
   Keep the Python side dependency-free; Node stays inside `app/`.
 - `tests/` — stdlib `unittest`; `make test` (no hardware), `make test-hw` (real dial).
@@ -64,4 +75,7 @@ Python control of the Ulanzi D100H dial on macOS via Ulanzi's own SDK. See READM
   which is usually the session itself. Test `handle_event` with a fake `send` instead.
 - Tests assert state, not calls: use the stateful fakes in `tests/fakes.py` (`fake_dial`, which keeps
   device settings, and `FakeClaudePrompt`) and check the resulting settings, UI state or prompt state.
-- Keep it dependency-free (stdlib + ctypes) and macOS-only.
+- Keep it dependency-free (stdlib + ctypes) and macOS-only; only `voice/` has dependencies, in its own venv.
+- Don't run voice input for real from an agent session with the default wake phrase: it types into the
+  frontmost app. Drive `VoiceInput` with `tests.fakes.FakeTextPrompt` as the target, and feed it audio
+  through `process()`. `tests/fake_voice.py` stands in for it in the smoke test.

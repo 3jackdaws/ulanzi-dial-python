@@ -1,6 +1,6 @@
 """Stateful stand-ins for the dial SDK and for Claude Code, so tests can assert on state."""
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ulanzi import Dial
 
@@ -87,3 +87,57 @@ class FakeClaudePrompt:
             self.mode = (self.mode + 1) % 3
         elif combo == "ctrl+o":
             self.transcript = not self.transcript
+
+
+class FakeKeyboard:
+    """The system keyboard with event taps: a key goes to the live taps if there are any (they
+    swallow it), else to the frontmost app. Pass .tap as Daemon(tap=...); refuse=True acts like
+    macOS without Accessibility permission."""
+
+    def __init__(self, refuse=False):
+        self.refuse, self.taps, self.app_got = refuse, [], []
+
+    def tap(self, on_key):
+        if self.refuse:
+            raise OSError("can't create a keyboard event tap")
+        keyboard = self
+
+        class Tap:
+            def stop(self):
+                keyboard.taps.remove(self)
+
+        t = Tap()
+        t.on_key = on_key
+        self.taps.append(t)
+        return t
+
+    def type(self, keycode, flags=0):
+        if not self.taps:
+            self.app_got.append((keycode, flags))
+        for t in self.taps:
+            t.on_key(keycode, flags)
+
+
+@dataclass
+class FakeTextPrompt:
+    """Claude Code's text prompt as voice input types into it. front=False means another app is in
+    front, where nothing may be typed."""
+    text: str = ""
+    sent: list = field(default_factory=list)  # prompts submitted with Enter
+    front: bool = True
+
+    def ready(self):
+        return self.front
+
+    def type_text(self, s):
+        assert self.front, "typed into the wrong app"
+        self.text += s
+
+    def backspace(self, n):
+        assert self.front, "typed into the wrong app"
+        self.text = self.text[:len(self.text) - n]
+
+    def enter(self):
+        assert self.front, "typed into the wrong app"
+        self.sent.append(self.text)
+        self.text = ""

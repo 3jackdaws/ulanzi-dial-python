@@ -12,6 +12,7 @@ const CONFIG = path.join(tmp, 'bindings.json')
 Object.assign(process.env, {
   DIAL_DAEMON: path.join(__dirname, '..', '..', 'tests', 'fake_daemon.py'),
   DIAL_CONFIG: CONFIG,
+  DIAL_VOICE: path.join(__dirname, '..', '..', 'tests', 'fake_voice.py'),
   DIAL_HIDDEN: '1'
 })
 app.setPath('userData', path.join(tmp, 'userData')) // fresh localStorage
@@ -46,7 +47,7 @@ async function fakeState () {
 
 const steps = {
   async 'window shows the default layers on the dial picture' () {
-    const tabs = await js("[...document.querySelectorAll('.tab:not(.add)')].map(t => t.textContent)")
+    const tabs = await js("[...document.querySelectorAll('.tab:not(.add):not(.default)')].map(t => t.textContent)")
     assert.deepEqual(tabs, ['Claude Code', 'Navigate'])
     assert.equal(await activeTab(), 'Claude Code')
     assert.equal(await js("document.querySelectorAll('#dial-photo .spot').length"), 10)
@@ -65,7 +66,7 @@ const steps = {
   },
 
   async 'an edited binding is saved to the config file' () {
-    await js("document.querySelectorAll('.tab')[0].click()")
+    await js("document.querySelector('.tab:not(.default)').click()")
     await setRow(7, 'cmd+k')
     await js("document.querySelector('#save').click()")
     await until(() => savedConfig()?.layers[0].bindings['7'] === 'cmd+k', 'config file to have cmd+k')
@@ -97,6 +98,57 @@ const steps = {
     assert.equal(await js("document.querySelector('#row-2 .record').textContent"), 'Record')
   },
 
+  async 'record takes system shortcuts from the daemon tap' () {
+    const row3 = () => js("document.querySelector('#row-3 input').value")
+    const type = (keycode, flags) => js(`window.dial.command({ cmd: 'type', keycode: ${keycode}, flags: ${flags} })`)
+    await js("document.querySelector('#row-3 .record').click()")
+    await sleep(100)
+    await type(48, 0x100000) // cmd+tab, which macOS never lets reach the window
+    await type(123, 0x40000 | 0x800000) // ctrl+left
+    await until(async () => (await row3()) === 'cmd+tab ctrl+left', 'cmd+tab ctrl+left in row 3')
+    await js("document.querySelector('#row-3 .record').click()") // Done
+    await type(0, 0) // a: the tap is gone, so nothing is recorded
+    await sleep(200)
+    assert.equal(await row3(), 'cmd+tab ctrl+left')
+  },
+
+  async 'the default bindings fill inputs a layer leaves empty' () {
+    await js("[...document.querySelectorAll('.tab')].find(t => t.textContent === 'Navigate').click()")
+    await setRow(7, '') // Navigate's knob press, unbound
+    await js("document.querySelector('.tab.default').click()")
+    assert.equal(await js("getComputedStyle(document.querySelector('.layer-head')).display"), 'none')
+    await setRow(7, '3')
+    await js("[...document.querySelectorAll('.tab')].find(t => t.textContent === 'Navigate').click()")
+    assert.match(await js("document.querySelector('#row-7 input').placeholder"), /3.*Default/)
+    await js("document.querySelector('#save').click()")
+    await until(() => savedConfig()?.default?.bindings['7'] === '3', 'default binding saved')
+    await js("window.dial.command({ cmd: 'layer', index: 1 })")
+    await until(async () => (await activeTab()) === 'Navigate', 'Navigate active')
+    await press(7) // inherited from Default: choose option 3
+    assert.equal((await fakeState()).prompt.chosen, 3) // leaves Navigate active, as later steps expect
+  },
+
+  async 'auto layers can only be set with apps listed' () {
+    await js("[...document.querySelectorAll('.tab')].find(t => t.textContent === 'Navigate').click()")
+    assert.equal(await js("document.querySelector('#auto').disabled"), true) // any app
+    await js("document.querySelector('.tab:not(.default)').click()") // Claude Code: terminals
+    assert.equal(await js("document.querySelector('#auto').disabled"), false)
+    await js("document.querySelector('#auto').click()")
+    await js("document.querySelector('#save').click()")
+    await until(() => savedConfig()?.layers[0].auto === true, 'auto saved')
+    assert.match(await js("document.querySelector('#apps-summary').textContent"), /switches here/)
+  },
+
+  async 'the last app in front can be added to the apps list' () {
+    await js("[...document.querySelectorAll('.tab')].find(t => t.textContent === 'Navigate').click()")
+    const button = "document.querySelector('#presets .front-app')"
+    await until(() => js(`${button}?.textContent === '+ Terminal'`), 'button naming Terminal')
+    await js(`${button}.click()`)
+    assert.equal(await js("document.querySelector('#apps').value"), 'com.apple.Terminal')
+    assert.equal(await js(`${button}.disabled`), true) // already listed
+    await js("document.querySelector('#revert').click()")
+  },
+
   async 'the haptics slider sets the dial and is remembered' () {
     await until(() => js("!document.querySelector('#haptics').disabled"), 'haptics to be read from the dial')
     assert.equal(await js("document.querySelector('#haptics').value"), '255')
@@ -121,6 +173,79 @@ const steps = {
     })
     assert.equal(await js("document.querySelector('.spot.button').dataset.index"), '3')
     await until(async () => (await activeTab()) === 'Navigate', 'layer restored to Navigate')
+  },
+
+  async 'voice input starts as soon as it is turned on, without Save' () {
+    const pill = () => js("document.querySelector('#voice-state').textContent")
+    assert.equal(await pill(), 'off')
+    await js("document.querySelector('#voice-enabled').click()")
+    await until(async () => (await pill()) === 'say “hey claude”', 'voice to be ready')
+    await js(`(() => {
+      const wake = document.querySelector('#voice-wake')
+      wake.value = 'hey dial'
+      wake.dispatchEvent(new Event('change'))
+    })()`)
+    await until(async () => (await pill()) === 'say “hey dial”', 'voice to restart with the new wake phrase')
+    assert.deepEqual(savedConfig().voice, { enabled: true, wake: true, wake_word: 'hey dial', submit_word: 'submit',
+      talk_button: null, wake_button: null })
+    assert.equal(await js("document.querySelector('#save').disabled"), true) // nothing left unsaved
+  },
+
+  async 'a dial input bound to voice:toggle starts listening' () {
+    await js("[...document.querySelectorAll('.tab')].find(t => t.textContent === 'Navigate').click()")
+    await setRow(5, 'voice:toggle')
+    assert.equal(await js("document.querySelector('#save').disabled"), false) // a voice action is sendable
+    await js("document.querySelector('#save').click()")
+    await until(() => savedConfig()?.layers[1].bindings['5'] === 'voice:toggle', 'voice binding saved')
+    await press(5)
+    await until(async () => (await js("document.querySelector('#voice-state').textContent")) === 'listening', 'listening')
+    assert.equal(await js("document.querySelector('#voice-text').textContent"), 'Run the tests')
+    await js("document.querySelector('#voice-listen').click()") // Stop
+    await until(async () => (await js("document.querySelector('#voice-state').textContent")) === 'say “hey dial”', 'idle again')
+  },
+
+  async 'the talk button listens and the wake phrase button turns the wake phrase off' () {
+    const pill = () => js("document.querySelector('#voice-state').textContent")
+    const pick = (index, role) => js(`(() => {
+      const select = document.querySelector('#row-${index} select.role')
+      select.value = '${role}'
+      select.dispatchEvent(new Event('change'))
+    })()`)
+    await pick(3, 'talk')
+    await until(async () => (await js("document.querySelector('#row-3').textContent")).includes('hold to dictate'), 'talk row')
+    await press(3)
+    await until(async () => (await pill()) === 'listening', 'listening from the talk button')
+    await press(3)
+    await until(async () => (await pill()) === 'say “hey dial”', 'tapped off')
+    await pick(2, 'wake')
+    await until(() => savedConfig().voice.wake_button === 2, 'wake button saved')
+    await press(2)
+    await until(async () => (await pill()) === 'ready', 'wake phrase off')
+    assert.equal(await js("document.querySelector('#voice-wake-on').checked"), false)
+    assert.equal(savedConfig().voice.wake, false)
+    await js("document.querySelector('#voice-wake-on').click()")
+    await until(async () => (await pill()) === 'say “hey dial”', 'wake phrase back on')
+    await pick(3, 'keys') // back to its binding
+    await until(() => savedConfig().voice.talk_button === null, 'talk button cleared')
+    assert.equal(await js("document.querySelector('#row-3 input') !== null"), true)
+  },
+
+  async 'the Does menu binds a media key' () {
+    await js(`(() => {
+      const select = document.querySelector('#row-4 select.role')
+      select.value = 'volumeup'
+      select.dispatchEvent(new Event('change'))
+    })()`)
+    assert.match(await js("document.querySelector('#row-4').textContent"), /turns the volume up/)
+    assert.equal(await js("document.querySelector('#save').disabled"), false) // sendable
+    await js("document.querySelector('#save').click()")
+    await until(() => savedConfig()?.layers[1].bindings['4'] === 'volumeup', 'media binding saved')
+  },
+
+  async 'turning voice input off stops it' () {
+    await js("document.querySelector('#voice-enabled').click()")
+    await until(async () => (await js("document.querySelector('#voice-state').textContent")) === 'off', 'voice off')
+    assert.equal(await js("document.querySelector('#voice-listen').disabled"), true)
   }
 }
 
@@ -128,7 +253,7 @@ app.whenReady().then(async () => {
   let failed = 0
   try {
     win = await until(() => BrowserWindow.getAllWindows()[0], 'window')
-    await until(() => js("document.querySelectorAll('.tab').length === 3"), 'config to load')
+    await until(() => js("document.querySelectorAll('.tab').length === 4"), 'config to load') // Default, 2 layers, +
   } catch (e) {
     console.log(`not ok - app starts: ${e.message}`)
     app.exit(1)

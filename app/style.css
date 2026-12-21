@@ -102,23 +102,26 @@ nav#tabs {
 .tab.selected { background: var(--panel); font-weight: 600; }
 .tab.active::before { content: "● "; color: var(--ok); }
 .tab.add { border-style: dashed; color: var(--muted); }
+.tab.default { margin-right: 10px; font-style: italic; }
 
 main {
   flex: 1;
   min-height: 0;
   display: grid;
   grid-template-columns: 440px 1fr;
+  grid-template-rows: minmax(0, 1fr); /* fill the window; only the editor scrolls */
   gap: 16px;
   margin: 0 16px;
   padding: 16px;
   background: var(--panel);
   border-radius: 0 10px 10px 10px;
-  overflow: auto;
+  overflow: hidden;
 }
 
 /* the dial: hotspots over img/Dial.png */
-.device { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.dial-photo { position: relative; width: calc(100% - 140px); margin: 0 70px; } /* room for side labels */
+.device { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 12px; container-type: size; }
+/* Room for the side labels, and shrunk to leave the controls below it room in a short window (Dial.png is 557×564). */
+.dial-photo { position: relative; width: min(100% - 140px, (100cqh - 170px) * 557 / 564); margin: 0 70px; }
 .dial-photo img { display: block; width: 100%; height: auto; pointer-events: none; }
 .spot {
   position: absolute;
@@ -169,7 +172,7 @@ main {
 .hit { animation: hit 0.5s ease-out; }
 
 /* editor */
-.editor { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.editor { display: flex; flex-direction: column; gap: 12px; min-width: 0; overflow-y: auto; padding-right: 4px; }
 .layer-head { display: flex; gap: 8px; align-items: center; }
 .layer-head .name { flex: 1; font-size: 15px; font-weight: 600; background: transparent; border-color: transparent; }
 .layer-head .name:hover { border-color: var(--line); }
@@ -180,6 +183,8 @@ tbody tr { border-top: 1px solid var(--line); }
 tbody td, tbody th { padding: 5px 0; }
 tbody td input { width: 100%; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
 tbody td input.invalid { border-color: var(--bad); }
+select.role { width: 165px; }
+.tag { font-size: 10px; padding: 1px 6px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
 .row-actions { white-space: nowrap; padding-left: 8px; text-align: right; }
 .row-actions button { margin-left: 4px; }
 .record.on { background: var(--bad); border-color: var(--bad); color: #fff; }
@@ -189,7 +194,27 @@ details summary { cursor: pointer; font-weight: 500; }
 details summary span { color: var(--muted); font-weight: 400; margin-left: 4px; }
 #apps { width: 100%; margin-top: 8px; font: 12px ui-monospace, Menlo, monospace; resize: vertical; }
 #presets { display: flex; gap: 6px; margin-top: 6px; }
+label.check { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+label.check:has(input:disabled) { color: var(--muted); }
+.chip.inherited { opacity: 0.55; font-style: italic; }
+.editor:not(.default-view) .default-only, .default-view .layer-head, .default-view #apps-box { display: none; }
 label.row { display: flex; gap: 10px; align-items: center; }
+
+#voice { margin: 10px 16px 0; padding: 8px 12px; background: var(--panel); border-radius: 10px; flex: none; }
+.voice-head { display: flex; gap: 10px; align-items: center; }
+.voice-head label.check { margin: 0; font-weight: 600; }
+.voice-head .spacer { flex: 1; }
+.voice-fields {
+  display: grid; grid-template-columns: auto 160px auto 160px; gap: 8px 12px; align-items: center;
+  justify-content: start; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line);
+}
+.voice-fields label.check { margin: 0; }
+.voice-fields label:not(.check) { padding-left: 12px; }
+#voice:not(.on) .voice-fields, #voice:not(.on) #voice-text { opacity: 0.5; }
+#voice-listen.on { background: var(--bad); border-color: var(--bad); color: #fff; }
+#voice-text { margin: 8px 0 0; min-height: 1.4em; user-select: text; }
+#voice-text.live { color: var(--text); font-size: 13px; }
+#voice-text .partial { color: var(--muted); }
 
 footer {
   display: flex;
@@ -215,6 +240,9 @@ footer {
   user-select: text;
 }
 
-@media (max-width: 860px) {
-  main { grid-template-columns: 1fr; }
+@media (max-width: 860px) { /* stacked: the whole panel scrolls */
+  main { grid-template-columns: 1fr; grid-template-rows: none; overflow: auto; }
+  .editor { overflow: visible; }
+  .device { container-type: normal; }
+  .dial-photo { width: calc(100% - 140px); }
 }

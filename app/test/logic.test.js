@@ -5,6 +5,7 @@ const L = require('../logic.js')
 const META = { keys: ['a', 'z', 'k', 'esc', 'enter', '1', 'f5', '/', 'space'], modifiers: ['shift', 'ctrl', 'alt', 'cmd'] }
 const config = () => ({
   layer_button: 8,
+  default: { bindings: {} },
   layers: [{ name: 'One', apps: null, bindings: { 7: 'enter' } }]
 })
 
@@ -16,10 +17,31 @@ test('unknown keys and modifiers are bad combos', () => {
   assert.deepEqual(L.badCombos('hyper+a cmd+nope esc', META), ['hyper+a', 'cmd+nope'])
 })
 
+test('voice actions are not bad combos', () => {
+  const meta = { ...META, actions: ['voice:toggle', 'voice:submit'] }
+  assert.deepEqual(L.badCombos('voice:toggle esc voice:nope', meta), ['voice:nope'])
+  assert.deepEqual(L.badCombos('voice:toggle', META), ['voice:toggle']) // a daemon without voice
+})
+
+test('voiceStatus names the wake phrase while idle', () => {
+  assert.deepEqual(L.voiceStatus(null, 'hey claude'), ['off', '', ''])
+  assert.deepEqual(L.voiceStatus({ state: 'idle' }, 'hey claude'), ['say “hey claude”', 'ok', ''])
+  assert.equal(L.voiceStatus({ state: 'idle' }, false)[0], 'ready') // wake phrase off
+  assert.equal(L.voiceStatus({ state: 'missing', reason: 'run make voice-setup' }, 'x')[2], 'run make voice-setup')
+})
+
 test('problems lists every unsendable combo by layer', () => {
   const c = config()
   c.layers.push({ name: 'Two', apps: null, bindings: { 1: 'esc', 2: 'cmd+q' } })
   assert.deepEqual(L.problems(c, META), ["Two: can't send 'cmd+q'"])
+  c.default.bindings[3] = 'hyper+k'
+  assert.deepEqual(L.problems(c, META), ["Default: can't send 'hyper+k'", "Two: can't send 'cmd+q'"])
+})
+
+test('appsSummary mentions auto-switching only when there are apps', () => {
+  assert.equal(L.appsSummary({ apps: null, auto: true }), 'any app')
+  assert.equal(L.appsSummary({ apps: ['a', 'b'], auto: false }), '2 apps')
+  assert.equal(L.appsSummary({ apps: ['a', 'b'], auto: true }), '2 apps, switches here')
 })
 
 test('recorded keys become combos with modifiers in a fixed order', () => {
@@ -66,7 +88,7 @@ test('addLayer appends an empty, numbered layer', () => {
   const c = config()
   const index = L.addLayer(c)
   assert.equal(index, 1)
-  assert.deepEqual(c.layers[1], { name: 'Layer 2', apps: null, bindings: {} })
+  assert.deepEqual(c.layers[1], { name: 'Layer 2', apps: null, auto: false, bindings: {} })
 })
 
 test('setApps parses bundle IDs, empty means any app', () => {
