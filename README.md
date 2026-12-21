@@ -3,6 +3,8 @@
 A macOS menu-bar app that turns the **Ulanzi D100H dial** into a controller for Claude Code, or for any
 other app, with **voice dictation** that runs on your Mac. Ulanzi Studio doesn't need to be running.
 
+<img src="docs/demo.png" alt="The Ulanzi Dial settings window: the dial picture, a layer's bindings and the voice input strip" width="760">
+
 - **Layers of keybindings.** Each button and the knob can send keys, macros, media keys (play/pause,
   volume) or voice commands. A layer can switch on by itself when one of its apps comes to the front.
 - **Voice input.** Say "hey claude", or hold a dial button, and talk. Your words are typed live into the
