@@ -21,7 +21,9 @@ Python control of the Ulanzi D100H dial on macOS via Ulanzi's own SDK. See READM
   process, which it starts, restarts and stops from the config's `voice` section. The voice settings'
   `talk_button` (press/release → hold-to-talk or tap) and `wake_button` (toggles `wake`) override bindings
   on every layer, like `layer_button`. Only a wake/submit word change restarts the process (model reload).
-- `app/` — Electron settings UI (`make app`); spawns the daemon, only Node dependency is `electron`.
+- `app/` — Electron settings UI (`make app`); spawns the daemon. Node dev dependencies: `electron`,
+  `@electron/packager`. `make dist`/`make install` build `Ulanzi Dial.app`: scripts/, voice/*.py and lib/ are
+  copied into Resources, and `build.json` there gives Python, the repo path (for voice/.venv) and the bundle ID.
   Keep the Python side dependency-free; Node stays inside `app/`.
 - `tests/` — stdlib `unittest`; `make test` (no hardware), `make test-hw` (real dial).
   `fake_daemon.py` runs the real `Daemon` without a dial, for the app's smoke test.

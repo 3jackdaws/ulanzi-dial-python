@@ -7,7 +7,7 @@ PKG_URL ?= https://www.ulanzistudio.com/deck/download/mac
 APP_LIB = /Applications/Ulanzi Studio.app/Contents/Frameworks/Ulanzi_Studio.dylib
 PKG_LIB = Ulanzi_Studio.pkg/Payload/Ulanzi Studio.app/Contents/Frameworks/Ulanzi_Studio.dylib
 
-.PHONY: tui claude app info listen check lib test test-hw test-app voice voice-setup
+.PHONY: tui claude app dist install info listen check lib test test-hw test-app voice voice-setup
 
 tui: check
 	@$(PYTHON) scripts/dial_tui.py
@@ -18,6 +18,25 @@ claude: check
 # Settings app (Electron): layers + keybindings, runs scripts/dial_daemon.py
 app: check app/node_modules
 	@cd app && PYTHON=$(PYTHON) npm start --silent
+
+# Standalone "Ulanzi Dial.app" in dist/: the Python scripts and the SDK (if extracted to lib/) are copied
+# in; it runs them with $(PYTHON), and voice input with this repo's voice/.venv. Ad-hoc signed, so after
+# each rebuild macOS asks for Accessibility permission again.
+BUNDLE_ID = com.jackdaws.ulanzi-dial
+DIST_APP = dist/Ulanzi Dial-darwin-$(shell uname -m)/Ulanzi Dial.app
+dist: app/node_modules
+	@cd app && ./node_modules/.bin/electron-packager . --overwrite --quiet --out=../dist \
+		--app-bundle-id=$(BUNDLE_ID) --ignore='^/test'
+	@res="$(DIST_APP)/Contents/Resources" && mkdir -p "$$res/scripts" "$$res/voice" \
+		&& cp scripts/*.py "$$res/scripts/" && cp voice/*.py "$$res/voice/" \
+		&& if [ -f lib/Ulanzi_Studio.dylib ]; then mkdir -p "$$res/lib" && cp lib/Ulanzi_Studio.dylib "$$res/lib/"; fi \
+		&& printf '{"python": "%s", "repo": "%s", "bundleId": "%s"}\n' "$(PYTHON)" "$(CURDIR)" "$(BUNDLE_ID)" > "$$res/build.json"
+	@codesign --force --deep --sign - "$(DIST_APP)" 2>/dev/null && echo "built $(DIST_APP)"
+
+# Build, then copy to /Applications and open it
+install: dist
+	@rm -rf "/Applications/Ulanzi Dial.app" && ditto "$(DIST_APP)" "/Applications/Ulanzi Dial.app" \
+		&& open "/Applications/Ulanzi Dial.app" && echo "installed /Applications/Ulanzi Dial.app"
 
 app/node_modules: app/package.json
 	@cd app && npm install --silent && touch node_modules

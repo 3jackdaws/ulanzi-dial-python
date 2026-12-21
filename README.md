@@ -20,8 +20,14 @@ other app, with **voice dictation** that runs on your Mac. Ulanzi Studio doesn't
    `/usr/bin/python3` refuses to load the SDK. The app itself needs Node.
 3. **Pair the dial** over Bluetooth and **quit Ulanzi Studio**, because only one program can use the dial
    at a time.
-4. **Run `make app`.** The first run installs Electron. Then, in System Settings → Privacy & Security,
-   give the app **Accessibility** permission, or macOS silently drops the keys it sends.
+4. **Run `make install`.** This builds **Ulanzi Dial.app**, copies it to `/Applications` and opens it. It
+   lives in the menu bar, and its menu has **Open at Login**. In System Settings → Privacy & Security,
+   give it **Accessibility** permission, or macOS silently drops the keys it sends.
+   - The app has its own copy of the scripts and the SDK, so run `make install` again after you change
+     them. Each rebuild has a new ad-hoc signature, so macOS asks for Accessibility permission again.
+   - It still uses Homebrew's Python, and voice input's environment in this repo.
+   - `make app` runs it from source instead, without building (needs Node; installs Electron on first run).
+   - `make dist` builds it into `dist/` without installing.
 5. **For voice input,** run `make voice-setup` (needs [uv](https://docs.astral.sh/uv/)). It builds a
    separate Python environment in `voice/.venv` with PyTorch and NeMo. The speech model (~5 GB) downloads
    the first time voice input starts.

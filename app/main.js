@@ -6,16 +6,21 @@ const fs = require('fs')
 const path = require('path')
 const readline = require('readline')
 
-const ROOT = path.join(__dirname, '..')
-const PYTHON = process.env.PYTHON || '/opt/homebrew/bin/python3'
+// `make dist` builds a standalone app: the Python scripts are copied into its Resources, and build.json
+// says which Python to use and where the repo is (voice input's 1.3 GB environment stays there).
+const BUILD = app.isPackaged ? JSON.parse(fs.readFileSync(path.join(process.resourcesPath, 'build.json'), 'utf8')) : {}
+const ROOT = app.isPackaged ? process.resourcesPath : path.join(__dirname, '..')
+const PYTHON = process.env.PYTHON || BUILD.python || '/opt/homebrew/bin/python3'
 // The daemon never types into this app, so recording a binding can't be hijacked by the dial.
 // (com.github.Electron is the bundle ID when run via `npm start`.)
-const SELF_BUNDLE_ID = 'com.github.Electron'
+const SELF_BUNDLE_ID = BUILD.bundleId || 'com.github.Electron'
+// don't write __pycache__ into the signed app bundle
+const PY_ENV = { ...process.env, ...(app.isPackaged ? { PYTHONDONTWRITEBYTECODE: '1' } : {}) }
 // Overridable so the smoke test can run a fake daemon against a throwaway config.
 const DAEMON = process.env.DIAL_DAEMON || path.join(ROOT, 'scripts', 'dial_daemon.py')
 const DAEMON_ARGS = ['--ignore-app', SELF_BUNDLE_ID, ...(process.env.DIAL_CONFIG ? ['--config', process.env.DIAL_CONFIG] : [])]
 // Voice input runs in its own Python environment (make voice-setup); DIAL_VOICE swaps in a fake for the smoke test.
-const VOICE_PYTHON = process.env.DIAL_VOICE ? PYTHON : path.join(ROOT, 'voice', '.venv', 'bin', 'python')
+const VOICE_PYTHON = process.env.DIAL_VOICE ? PYTHON : path.join(BUILD.repo || ROOT, 'voice', '.venv', 'bin', 'python')
 const VOICE = process.env.DIAL_VOICE || path.join(ROOT, 'voice', 'voice.py')
 
 let win, tray, daemon, quitting = false, recording = false
@@ -24,7 +29,7 @@ const last = {} // latest event of each kind, replayed to the window when it (re
 
 function startDaemon () {
   const started = Date.now()
-  daemon = spawn(PYTHON, [DAEMON, ...DAEMON_ARGS], { cwd: ROOT })
+  daemon = spawn(PYTHON, [DAEMON, ...DAEMON_ARGS], { cwd: ROOT, env: PY_ENV })
   readline.createInterface({ input: daemon.stdout }).on('line', line => {
     try { onEvent(JSON.parse(line)) } catch { onEvent({ event: 'log', message: line }) }
   })
@@ -56,7 +61,7 @@ function syncVoice (settings) {
     return onVoiceEvent({ event: 'voice', state: 'missing', reason: 'run make voice-setup, then restart the app' })
   }
   const proc = voice = spawn(VOICE_PYTHON, [VOICE, '--json', '--wake-word', settings.wake_word,
-    '--submit-word', settings.submit_word], { cwd: ROOT })
+    '--submit-word', settings.submit_word], { cwd: ROOT, env: PY_ENV })
   const stderr = [] // the model libraries are chatty: only show the end, if it fails
   readline.createInterface({ input: proc.stdout }).on('line', line => {
     try { onVoiceEvent(JSON.parse(line)) } catch { onEvent({ event: 'log', message: `voice: ${line}` }) }
@@ -112,6 +117,12 @@ function updateTray () {
     ...layers.map((l, i) => ({ label: l.name, type: 'radio', checked: i === current, click: () => send({ cmd: 'layer', index: i }) })),
     { type: 'separator' },
     { label: 'Settings…', click: showWindow },
+    ...(app.isPackaged ? [{ // from source, this would register the bare Electron binary
+      label: 'Open at Login',
+      type: 'checkbox',
+      checked: app.getLoginItemSettings().openAtLogin,
+      click: item => app.setLoginItemSettings({ openAtLogin: item.checked })
+    }] : []),
     { label: 'Quit', role: 'quit' }
   ]))
 }
