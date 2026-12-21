@@ -157,4 +157,5 @@ CI (GitHub Actions, macOS) runs `make test` and `make test-app` on every push an
 - Valid ranges for most SDK settings are unknown.
 - SDK functions that return a string directly aren't decoded.
 
-Tested with Ulanzi Studio 3.4.16 (SDK 2.0.55) and D100H firmware 1.3.8.1.
+Tested with Ulanzi Studio 3.4.16 (SDK 2.0.55) and D100H firmware 1.3.8.1. Also loads the SDK from
+Ulanzi Studio 3.5.10 (SDK 3.1.3), which `make lib` downloads now.

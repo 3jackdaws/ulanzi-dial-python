@@ -34,6 +34,22 @@ class FnNameTest(unittest.TestCase):
             _fn_name("set", "Nope", SimpleNamespace())
 
 
+LIB = next((p for p in ulanzi.LIB_PATHS if p and ulanzi.os.path.exists(p)), None)
+
+
+@unittest.skipUnless(LIB, "no Ulanzi_Studio.dylib (make lib)")
+class SDKTest(unittest.TestCase):
+    """Loads the real dylib without sdkInit, so nothing touches Bluetooth."""
+
+    def test_functions_by_old_name(self):
+        lib = ulanzi.load_sdk(LIB)
+        for name in ("sdkInit", "registerDeviceMessageCallbackListener", "getDeviceBattery",
+                     "setDeviceMotorStrength", "getDeviceDialMiniLedParams"):
+            self.assertTrue(hasattr(lib, name), name)
+        lib.getSdkVersion.restype = ulanzi.C.c_char_p
+        self.assertRegex(lib.getSdkVersion().decode(), r"^\d+\.\d+\.\d+$")
+
+
 class MessageTest(unittest.TestCase):
     def test_json_message_is_stored(self):
         d = fake_dial()

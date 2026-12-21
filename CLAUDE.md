@@ -45,9 +45,14 @@ Python control of the Ulanzi D100H dial on macOS via Ulanzi's own SDK. See READM
 
 - Comes from the Ulanzi Studio installer at
   `Ulanzi_Studio.pkg/Payload/Ulanzi Studio.app/Contents/Frameworks/`. Internally it's Kehwin's
-  "KehwinDeviceManager" SDK (v2.0.55), shared with mice/presenters, so many exports don't apply to the dial.
-- C prototypes aren't in any header, but the dylib logs them: `strings -arch arm64 Ulanzi_Studio.dylib`
-  lists lines like `_Bool setDeviceMotorStrength(const char *, int)`. Use those as the source of truth.
+  "KehwinDeviceManager" SDK, shared with mice/presenters, so many functions don't apply to the dial.
+- SDK 3.x (3.1.3, Ulanzi Studio 3.5.10) exports only `KD_DeviceMethodEntry()`: it returns a table, a layout
+  version (4) then 147 function pointers with scrambled symbols. `SDK_TABLE` in `ulanzi.py` gives each slot its
+  2.x export name, worked out from the Objective-C method it forwards to (`otool -tV` on the dylib); `SDK`
+  exposes them under those names. SDK 2.x (2.0.55, Ulanzi Studio 3.4.16) exported them directly; `load_sdk`
+  takes either. A new table version exits with an error: map the slots again rather than guess.
+- C prototypes aren't in any header. SDK 2.x logged them all (`strings -arch arm64 Ulanzi_Studio.dylib` lists
+  lines like `_Bool setDeviceMotorStrength(const char *, int)`); 3.x keeps the same signatures.
 - `sdkInit("BF1C7D81", debug)` — the custom code is what Ulanzi Studio passes. `debug=True` floods stderr.
 - Callbacks: connected/disconnected `(const char *id, int mode)`, message `(const char *id, const char *json)`.
   They only fire while the CoreFoundation run loop runs, hence `Dial.pump()`.
@@ -55,7 +60,7 @@ Python control of the Ulanzi D100H dial on macOS via Ulanzi's own SDK. See READM
   `{"type": "deviceX", "access": 1, ...}`. Some reply types don't match the getter name
   (`getDeviceChargingStatus` → `deviceCharging`). Writes are acked with `access: 0`, device-initiated
   events have `access: 2`.
-- A few exports return strings directly (`getDeviceName`, `getDeviceId`, …), not supported by `get`.
+- A few functions return strings directly (`getDeviceName`, `getDeviceId`, …), not supported by `get`.
 - To see how Ulanzi Studio uses a function, disassemble the app binary (`UlanziDeck`), e.g.
   `otool -tV -p <mangled symbol>`; it `dlopen`s the SDK and calls through resolved function pointers.
 
