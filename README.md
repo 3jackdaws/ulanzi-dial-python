@@ -102,6 +102,12 @@ Both the wake phrase and the submit word can be changed in the strip.
 Voice input only types into terminals and editors. If another app is in front, it waits and catches up
 when a terminal is back in front.
 
+## Linux
+
+[linux/](linux/README.md) has a separate, smaller version for Linux: the dial's inputs send keys by layer,
+from the same bindings file, but there's no settings window or voice input. It talks to the dial without
+Ulanzi's SDK, and hasn't been tried on a real dial yet.
+
 ## Scripts
 
 The app is a front end for `scripts/dial_daemon.py`, which owns the dial and sends the keys. The two talk
@@ -139,12 +145,13 @@ Input indexes:
 make test      # Python unit tests, no dial needed
 make test-hw   # also run against a connected dial (settings it changes are restored)
 make test-app  # app logic tests + an end-to-end smoke test against a fake daemon
+make linux-test  # the Linux version's tests, in Docker
 ```
 
 CI (GitHub Actions, macOS) runs `make test` and `make test-app` on every push and pull request.
 
 **Known limitations:**
-- macOS only.
+- macOS only, apart from the more limited [Linux version](linux/README.md).
 - Only the first connected dial is used.
 - Valid ranges for most SDK settings are unknown.
 - SDK functions that return a string directly aren't decoded.

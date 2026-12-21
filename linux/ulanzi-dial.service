@@ -1,0 +1,11 @@
+# Runs the dial at login. Install: see README.md
+[Unit]
+Description=Ulanzi D100H dial keybindings
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.local/share/ulanzi-dial/ulanzi_dial.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

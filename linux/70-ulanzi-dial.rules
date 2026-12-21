@@ -1,0 +1,7 @@
+# Lets the logged-in user talk to the Ulanzi D100H dial and send keys, without root.
+# Install: sudo cp 70-ulanzi-dial.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger
+
+# The dial's hidraw node (over Bluetooth or USB: the HID ID is bus:FFF1:0082)
+SUBSYSTEM=="hidraw", KERNELS=="*:FFF1:0082.*", TAG+="uaccess"
+# Virtual keyboard for sending keys (needs the uinput module: see README.md)
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

@@ -7,7 +7,7 @@ PKG_URL ?= https://www.ulanzistudio.com/deck/download/mac
 APP_LIB = /Applications/Ulanzi Studio.app/Contents/Frameworks/Ulanzi_Studio.dylib
 PKG_LIB = Ulanzi_Studio.pkg/Payload/Ulanzi Studio.app/Contents/Frameworks/Ulanzi_Studio.dylib
 
-.PHONY: tui claude app dist install info listen check lib test test-hw test-app voice voice-setup
+.PHONY: tui claude app dist install info listen check lib test test-hw test-app voice voice-setup linux-test
 
 tui: check
 	@$(PYTHON) scripts/dial_tui.py
@@ -81,3 +81,9 @@ lib:
 check:
 	@test -f lib/Ulanzi_Studio.dylib -o -f "$(APP_LIB)" -o -n "$$ULANZI_LIB" || { echo "no Ulanzi_Studio.dylib: run 'make lib' or install Ulanzi Studio"; exit 1; }
 	@! pgrep -xq UlanziDeck || echo "warning: Ulanzi Studio is running, quit it first"
+
+# The Linux version's tests (linux/), in a Linux container: privileged, so key sending is tested through
+# the container's /dev/uinput
+linux-test:
+	@docker run --rm --privileged -e PYTHONDONTWRITEBYTECODE=1 -v "$(CURDIR)/linux":/src:ro -w /src \
+		python:3.12-slim python -m unittest discover -s tests -t . -v

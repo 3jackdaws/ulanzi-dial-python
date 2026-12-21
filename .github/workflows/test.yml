@@ -31,3 +31,14 @@ jobs:
 
       - name: App tests
         run: make test-app PYTHON=python
+
+  linux:
+    # The Linux version (linux/): stdlib only. sudo for /dev/uinput, so key sending is tested for real.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux tests
+        run: |
+          sudo modprobe uinput
+          cd linux && sudo python3 -m unittest discover -s tests -t . -v
