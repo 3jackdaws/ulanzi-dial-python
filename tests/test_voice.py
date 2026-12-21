@@ -1,6 +1,10 @@
+import json
+import os
+import tempfile
 import unittest
 
 from dictation import Commands, Dictation, TalkButton, punctuate
+from loading import DOWNLOAD, STAGES, LoadProgress
 from tests.fakes import FakeTextPrompt
 
 
@@ -124,3 +128,50 @@ class CommandsTest(unittest.TestCase):
         self.assertEqual(self.c.after_wake("So, hey Claude, look", anywhere=True), "look")
         self.assertIsNone(self.c.after_wake("So, hey Claude, look", anywhere=False))
         self.assertEqual(self.c.after_wake("Hey Claude, look", anywhere=False), "look")
+
+
+class LoadProgressTest(unittest.TestCase):
+    def setUp(self):
+        self.path = os.path.join(tempfile.mkdtemp(), "cache", "voice-load.json")
+        self.now, self.events = 0.0, []
+
+    def load(self, took):
+        """Load with each stage taking took[key] seconds; returns the events."""
+        self.events = []
+        progress = LoadProgress(self.events.append, path=self.path, clock=lambda: self.now)
+        for key, secs in took.items():
+            progress.stage(key)
+            self.now += secs
+        progress.done()
+        return self.events
+
+    def test_stages_cover_the_bar_in_order(self):
+        events = self.load({key: 1 for key, _, _ in STAGES})
+        self.assertEqual([e["reason"] for e in events], [label for _, label, _ in STAGES])
+        self.assertEqual(events[0]["progress"], 0)
+        self.assertEqual(events[-1]["next"], 1)
+        for a, b in zip(events, events[1:]):
+            self.assertEqual(a["next"], b["progress"])  # each stage starts where the last one ends
+
+    def test_next_load_is_sized_by_how_long_this_one_took(self):
+        self.load({key: (20 if key == "model" else 1) for key, _, _ in STAGES})
+        with open(self.path) as f:
+            self.assertEqual(json.load(f)["model"], 20)
+        model = next(e for e in self.load({key: 1 for key, _, _ in STAGES}) if e["reason"] == "loading Canary-Qwen 2.5B")
+        self.assertEqual(model["eta"], 20)
+        self.assertAlmostEqual(model["next"] - model["progress"], 20 / 25, places=2)  # 5 other stages took 1 s
+
+    def test_a_download_is_indeterminate_and_not_remembered(self):
+        took = {key: 1 for key, _, _ in STAGES}
+        del took["model"]
+        took = dict(list(took.items())[:3] + [(DOWNLOAD, 300)] + list(took.items())[3:])
+        events = self.load(took)
+        self.assertIsNone(next(e for e in events if "downloading" in e["reason"])["progress"])
+        with open(self.path) as f:
+            self.assertNotEqual(json.load(f)["model"], 300)
+
+    def test_a_bad_cache_falls_back_to_defaults(self):
+        os.makedirs(os.path.dirname(self.path))
+        with open(self.path, "w") as f:
+            f.write("not json")
+        self.assertEqual(len(self.load({"libraries": 1})), 1)

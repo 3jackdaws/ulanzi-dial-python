@@ -9,6 +9,8 @@ The wake phrase can run into the request: "Hey Claude, run the tests. Submit."
 Runs in its own environment (make voice-setup). The settings app runs it with --json:
 stdout: one JSON event per line
   {"event": "voice", "state": "loading" | "idle" | "listening", "reason": "..."}
+      while loading, also "progress" (0..1, or null when unknown), "next" (where this stage ends),
+      "eta" (seconds this stage should take) and "left" (seconds for the rest): see loading.py
   {"event": "transcript", "text": "...", "partial": "..."}   typed so far / phrase being spoken
   {"event": "submitted", "text": "..."}
   {"event": "blocked", "app": "com.google.Chrome"}   the frontmost app isn't a target: not typing
@@ -34,6 +36,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "scripts")]
 
 from dictation import Commands, Dictation, TalkButton, punctuate  # noqa: E402
+from loading import LoadProgress  # noqa: E402
 
 SAMPLE_RATE = 16000
 BLOCK = 2560  # 160 ms = 5 Silero VAD frames
@@ -81,6 +84,8 @@ class FrontmostTarget:
 
 class VoiceInput:
     def __init__(self, args, emit, target=None, sounds=True):
+        progress = LoadProgress(emit)
+        progress.stage("libraries")
         import numpy as np
         import torch
         from silero_vad import load_silero_vad
@@ -95,10 +100,12 @@ class VoiceInput:
         self.audio = queue.Queue()
         self.cmds = queue.Queue()
 
-        self.set_state("loading")
+        progress.stage("detector")
         self.vad = load_silero_vad()
-        self.asr = CanaryTranscriber(device=args.device)
+        self.asr = CanaryTranscriber(device=args.device, stage=progress.stage)
+        progress.stage("warmup")
         self.asr.transcribe(np.random.randn(SAMPLE_RATE).astype(np.float32) * 0.01)  # warm up kernels
+        progress.done()
         self.preroll = []
         self.new_phrase()
         self.listening = False

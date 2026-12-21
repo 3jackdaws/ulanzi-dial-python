@@ -78,7 +78,8 @@ The default **Claude Code** layer only types into terminals and code editors:
 ## Voice input
 
 Turn on **Voice input** in the strip at the bottom of the window. Changes there apply immediately, with
-no Save, and the model takes about half a minute to load. macOS asks for microphone access the first time.
+no Save. The model takes about half a minute to load, and a progress bar shows how far along it is (sized
+from how long each step took last time). macOS asks for microphone access the first time.
 
 | Say | Does |
 |---|---|

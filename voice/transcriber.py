@@ -22,14 +22,19 @@ def pick_device(requested: str | None = None) -> torch.device:
 
 
 class CanaryTranscriber:
-    def __init__(self, device: str | None = None, dtype: str = "bfloat16"):
+    def __init__(self, device: str | None = None, dtype: str = "bfloat16", stage=lambda name: None):
+        """stage(name) is called as each part of loading starts: "nemo", "model" (or "download"), "gpu"."""
         # NeMo is very chatty at import time; keep the console readable.
         logging.getLogger("nemo_logger").setLevel(logging.ERROR)
+        stage("nemo")
+        from huggingface_hub import try_to_load_from_cache
         from nemo.collections.speechlm2.models import SALM
 
         self.device = pick_device(device)
         t0 = time.time()
+        stage("model" if isinstance(try_to_load_from_cache(MODEL_NAME, "model.safetensors"), str) else "download")
         model = SALM.from_pretrained(MODEL_NAME)
+        stage("gpu")
         model = model.to(device=self.device, dtype=getattr(torch, dtype))
         self.model = model.eval()
         self.prompt = [[{"role": "user", "content": f"Transcribe the following: {model.audio_locator_tag}"}]]

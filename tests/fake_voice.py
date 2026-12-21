@@ -3,7 +3,12 @@
 without a microphone or the speech model. Listening "hears" one phrase straight away."""
 import argparse
 import json
+import os
 import sys
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "voice"))
+from loading import STAGES, LoadProgress  # noqa: E402
 
 PHRASE = "Run the tests"
 
@@ -19,7 +24,11 @@ def main():
     ap.add_argument("--submit-word")
     ap.parse_args()
 
-    emit({"event": "voice", "state": "loading", "reason": ""})
+    progress = LoadProgress(emit, path=os.devnull)  # the real stages, quickly
+    for key, _, _ in STAGES:
+        progress.stage(key)
+        time.sleep(0.15)
+    progress.done()
     emit({"event": "voice", "state": "idle", "reason": ""})
     listening = False
     for line in sys.stdin:

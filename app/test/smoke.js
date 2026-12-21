@@ -179,7 +179,11 @@ const steps = {
     const pill = () => js("document.querySelector('#voice-state').textContent")
     assert.equal(await pill(), 'off')
     await js("document.querySelector('#voice-enabled').click()")
+    await until(() => js("!document.querySelector('#voice-progress').hidden"), 'a loading progress bar')
+    await until(() => js("document.querySelector('#voice-text').textContent.startsWith('Loading NeMo…')"),
+      'the loading stage')
     await until(async () => (await pill()) === 'say “hey claude”', 'voice to be ready')
+    assert.equal(await js("document.querySelector('#voice-progress').hidden"), true)
     await js(`(() => {
       const wake = document.querySelector('#voice-wake')
       wake.value = 'hey dial'

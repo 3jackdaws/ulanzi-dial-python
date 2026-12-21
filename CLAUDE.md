@@ -16,7 +16,8 @@ Python control of the Ulanzi D100H dial on macOS via Ulanzi's own SDK. See READM
 - `voice/` — voice input (`make voice`, or run by the app). The one exception to dependency-free: it has its
   own venv (`make voice-setup`, gitignored `voice/.venv`) with NeMo/PyTorch for NVIDIA Canary-Qwen 2.5B.
   `voice.py` speaks a JSON protocol like the daemon's (docstring). `dictation.py` holds the logic without the
-  ML stack, so `tests/` can test it. It types with `claude_dial.type_text` (CGEvent unicode strings).
+  ML stack, so `tests/` can test it, and `loading.py` the staged load progress (step times cached in
+  `~/Library/Caches/ulanzi-dial/`). It types with `claude_dial.type_text` (CGEvent unicode strings).
   The daemon turns `voice:*` bindings into `voice-cmd` events, and `main.js` relays them to the voice
   process, which it starts, restarts and stops from the config's `voice` section. The voice settings'
   `talk_button` (press/release → hold-to-talk or tap) and `wake_button` (toggles `wake`) override bindings

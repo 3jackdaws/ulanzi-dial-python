@@ -292,6 +292,23 @@ function renderLayerHead () {
     el('button', { onclick: () => { l.apps = null; render() } }, 'Any app'))
 }
 
+// While voice input loads: each stage's event says where the bar starts and ends and how long the stage
+// should take, so the bar slides across it and waits at the end if the stage runs long.
+function renderProgress (ev) {
+  const bar = $('#voice-progress')
+  bar.hidden = !(ev && ev.state === 'loading')
+  if (bar.hidden || bar.ev === ev) return
+  bar.ev = ev
+  const fill = bar.firstChild
+  bar.classList.toggle('unknown', ev.progress == null) // e.g. downloading the model
+  fill.style.transition = 'none'
+  fill.style.width = ev.progress == null ? '' : `${ev.progress * 100}%`
+  if (ev.progress == null || ev.next == null) return
+  void fill.offsetWidth // start the transition from here
+  fill.style.transition = `width ${ev.eta}s linear`
+  fill.style.width = `${ev.next * 100}%`
+}
+
 function renderVoice () {
   const v = S.saved.voice // applied at once, not part of the draft
   $('#voice-enabled').checked = v.enabled
@@ -306,6 +323,7 @@ function renderVoice () {
   pill.textContent = text
   pill.className = `pill ${cls}`
   pill.title = tip
+  renderProgress(S.voice)
   const state = S.voice && S.voice.state
   const listen = $('#voice-listen')
   listen.disabled = !['idle', 'listening', 'stopped'].includes(state)
@@ -319,6 +337,9 @@ function renderVoice () {
     out.replaceChildren(t.text + (t.text && t.partial ? ' ' : ''), el('span', { className: 'partial' }, t.partial))
   } else if (state === 'missing' || state === 'stopped') {
     out.textContent = S.voice.reason
+  } else if (state === 'loading' && S.voice.reason) {
+    out.textContent = S.voice.reason[0].toUpperCase() + S.voice.reason.slice(1) + '…' +
+      (S.voice.left ? ` About ${S.voice.left} s to go.` : '')
   } else {
     const start = [v.wake && `say “${v.wake_word}”`, v.talk_button != null && `hold ${inputName(v.talk_button)}`]
       .filter(Boolean).join(' or ')
