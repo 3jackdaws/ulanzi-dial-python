@@ -105,8 +105,9 @@ when a terminal is back in front.
 ## Linux
 
 [linux/](linux/README.md) has a separate, smaller version for Linux: the dial's inputs send keys by layer,
-from the same bindings file, but there's no settings window or voice input. It talks to the dial without
-Ulanzi's SDK, and hasn't been tried on a real dial yet.
+from the same bindings file, but there's no settings window or voice input. It talks to the dial over
+Bluetooth without Ulanzi's SDK, and hasn't been run on Linux with a real dial yet. On Linux the Makefile
+switches to its targets: `make setup`, `make listen`, `make run`, `make install`, `make test`.
 
 ## Scripts
 
@@ -145,7 +146,7 @@ Input indexes:
 make test      # Python unit tests, no dial needed
 make test-hw   # also run against a connected dial (settings it changes are restored)
 make test-app  # app logic tests + an end-to-end smoke test against a fake daemon
-make linux-test  # the Linux version's tests, in Docker
+make linux-test  # the Linux version's tests, in Docker (on Linux, plain make test runs them)
 ```
 
 CI (GitHub Actions, macOS) runs `make test` and `make test-app` on every push and pull request.

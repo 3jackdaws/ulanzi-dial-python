@@ -9,12 +9,13 @@ portable way to know which app is in front), and voice bindings are ignored.
   ulanzi_dial.py --listen   print the dial's events without sending keys
 """
 import argparse
+import asyncio
 import json
 import os
 import sys
-import time
 
 import keys
+import protocol
 
 CONFIG_PATH = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
                            "ulanzi-dial", "bindings.json")
@@ -86,41 +87,42 @@ class Layers:
         self.log(f"{INPUT_NAMES.get(index, index)}: {spec or '(unbound)'}")
 
 
-def serve(dial, layers, haptics=None, listen=False, log=print):
-    """Run a dial session until the dial goes away (OSError)."""
-    for event in dial.events():
-        if listen:
-            log(json.dumps(event))
-        if event["type"] == "connected":
-            log(f"connected: {dial.path} ({'encrypted' if event['encrypted'] else 'plain'} protocol)")
-            if haptics is not None:
-                dial.set_haptics(haptics)
-        elif event["type"] == "key" and not listen:
-            layers.on_input(event["index"], event["status"])
+def handle(event, session, layers, haptics=None, listen=False, log=print):
+    """One event from the dial (dial.Session events)."""
+    if listen:
+        log(json.dumps(event))
+    if event["type"] == "connected":
+        log("connected")
+        if haptics is not None:
+            session.send(protocol.set_haptics(haptics))
+    elif event["type"] == "key" and not listen:
+        layers.on_input(event["index"], event["status"])
 
 
-def run(config, listen=False):
-    from hiddial import Dial  # noqa: PLC0415 (only needed with a dial)
+async def run(config, listen=False):
+    import bleak  # noqa: F401, PLC0415 (fail now, not on every reconnect)
+
+    import dial  # noqa: PLC0415
 
     kb = None if listen else keys.Keyboard()
     layers = Layers(config, kb.press if kb else (lambda spec: None))
     print(f"layer: {layers.current['name']}")
     waiting = False
     while True:
-        dial = Dial.open()
-        if not dial:
+        address = dial.find_address()
+        if not address:
             if not waiting:
-                print("waiting for the dial (paired and switched on?)")
+                print("waiting for the dial: pair it first (Bluetooth settings, or bluetoothctl)")
             waiting = True
-            time.sleep(2)
+            await asyncio.sleep(5)
             continue
         waiting = False
         try:
-            serve(dial, layers, config["haptics"], listen)
-        except OSError as e:
-            print(f"disconnected: {e}")
-        finally:
-            dial.close()
+            await dial.connect(address, lambda event, session: handle(event, session, layers, config["haptics"], listen))
+            print("disconnected")
+        except Exception as e:  # noqa: BLE001 (bleak raises several kinds: switched off, out of range...)
+            print(f"can't reach the dial: {e}")
+        await asyncio.sleep(2)
 
 
 def main():
@@ -128,6 +130,7 @@ def main():
     ap.add_argument("--listen", action="store_true", help="print the dial's events, don't send keys")
     ap.add_argument("--config", default=CONFIG_PATH)
     args = ap.parse_args()
+    sys.stdout.reconfigure(line_buffering=True)  # so the log reaches journald as it happens
     try:
         config = load_config(args.config)
     except (OSError, ValueError, TypeError, AttributeError) as e:
@@ -135,9 +138,11 @@ def main():
     for problem in problems(config):
         print(f"warning: {problem}", file=sys.stderr)
     try:
-        run(config, args.listen)
-    except PermissionError as e:
-        sys.exit(f"{e}\nSee linux/README.md for the udev rule that gives you access.")
+        asyncio.run(run(config, args.listen))
+    except (PermissionError, FileNotFoundError) as e:
+        sys.exit(f"{e}\nRun make setup (see linux/README.md): it loads uinput and gives you access to /dev/uinput.")
+    except ImportError as e:
+        sys.exit(f"{e}\nInstall bleak: sudo apt install python3-bleak, or pip install bleak")
     except KeyboardInterrupt:
         pass
 

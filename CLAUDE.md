@@ -27,10 +27,12 @@ Python control of the Ulanzi D100H dial on macOS via Ulanzi's own SDK. See READM
   copied into Resources, and `build.json` there gives Python, the repo path (for voice/.venv) and the bundle ID.
   Keep the Python side dependency-free; Node stays inside `app/`.
 - `linux/` — the Linux version, deliberately separate: imports nothing from `scripts/` and the macOS code knows
-  nothing of it. `protocol.py` is the dial's vendor HID protocol (worked out from the SDK: TEA-encrypted or
-  plain 64-byte messages in reports 0xFB/0xFC, a challenge handshake, a 1 s heartbeat), `hiddial.py` runs it
-  over hidraw, `keys.py` sends keys via uinput, `ulanzi_dial.py` is layers + main. Not yet tried on a real
-  dial. Tests in `linux/tests/`: `make linux-test` (Docker, privileged for /dev/uinput); CI's linux job.
+  nothing of it. `protocol.py` is the dial's protocol (worked out from the SDK, confirmed against real traffic:
+  BLE GATT service 1971, write FD01, notify FD00, 20-byte packets with the first 16 TEA-encrypted, a 1 s
+  heartbeat, no handshake), `dial.py` runs it over BlueZ with bleak (linux/'s one dependency), `keys.py` sends
+  keys via uinput, `ulanzi_dial.py` is layers + main. Not yet run on Linux with a real dial. The Makefile
+  includes `linux/linux.mk` on Linux (run, listen, test, setup, install). Tests in `linux/tests/`: `make test`
+  on Linux, `make linux-test` anywhere (Docker, privileged for /dev/uinput); CI's linux job.
 - `tests/` — stdlib `unittest`; `make test` (no hardware), `make test-hw` (real dial).
   `fake_daemon.py` runs the real `Daemon` without a dial, for the app's smoke test.
 - `app/logic.js` — the window's pure logic (tested by `app/test/*.test.js`); `app/test/smoke.js` drives the

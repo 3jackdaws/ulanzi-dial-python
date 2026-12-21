@@ -3,8 +3,9 @@ import os
 import tempfile
 import unittest
 
+import protocol as P
 import ulanzi_dial
-from ulanzi_dial import Layers, load_config, problems, serve
+from ulanzi_dial import Layers, handle, load_config, problems
 
 
 def config_file(config):
@@ -84,32 +85,28 @@ class ConfigPathTest(unittest.TestCase):
         self.assertTrue(ulanzi_dial.CONFIG_PATH.endswith(os.path.join("ulanzi-dial", "bindings.json")))
 
 
-class StubDial:
-    path = "/dev/hidraw0"
+class StubSession:
+    def __init__(self):
+        self.sent = []
 
-    def __init__(self, events):
-        self.queued, self.haptics = events, []
-
-    def events(self):
-        yield from self.queued
-
-    def set_haptics(self, value):
-        self.haptics.append(value)
+    def send(self, msg):
+        self.sent.append(msg)
 
 
-class ServeTest(unittest.TestCase):
+class HandleTest(unittest.TestCase):
+    def setUp(self):
+        self.sent, self.logged = [], []
+        self.layers = Layers(load_config(config_file(MAC_CONFIG)), self.sent.append, self.logged.append)
+        self.session = StubSession()
+
     def test_keys_go_through_the_layers_and_haptics_wait_for_the_handshake(self):
-        sent, logged = [], []
-        layers = Layers(load_config(config_file(MAC_CONFIG)), sent.append, logged.append)
-        dial = StubDial([{"type": "native", "report": 1, "data": ""}, {"type": "connected", "encrypted": False},
-                         {"type": "key", "index": 1, "status": 1}, {"type": "key", "index": 1, "status": 0}])
-        serve(dial, layers, haptics=90, log=logged.append)
-        self.assertEqual(sent, ["esc"])
-        self.assertEqual(dial.haptics, [90])
+        for event in [{"type": "battery", "level": 90, "charging": False}, {"type": "connected"},
+                      {"type": "key", "index": 1, "status": 1}, {"type": "key", "index": 1, "status": 0}]:
+            handle(event, self.session, self.layers, haptics=90, log=self.logged.append)
+        self.assertEqual(self.sent, ["esc"])
+        self.assertEqual(self.session.sent, [P.set_haptics(90)])
 
     def test_listen_only_prints(self):
-        sent, logged = [], []
-        layers = Layers(load_config(config_file(MAC_CONFIG)), sent.append)
-        serve(StubDial([{"type": "key", "index": 1, "status": 1}]), layers, listen=True, log=logged.append)
-        self.assertEqual(sent, [])
-        self.assertEqual(logged, ['{"type": "key", "index": 1, "status": 1}'])
+        handle({"type": "key", "index": 1, "status": 1}, self.session, self.layers, listen=True, log=self.logged.append)
+        self.assertEqual(self.sent, [])
+        self.assertEqual(self.logged, ['{"type": "key", "index": 1, "status": 1}'])

@@ -1,3 +1,8 @@
+# Detects the platform: macOS gets the app (below); Linux gets the separate version in linux/ (linux/linux.mk).
+UNAME_S := $(shell uname -s)
+ifeq ($(UNAME_S),Linux)
+include linux/linux.mk
+else
 # Homebrew python: Apple's /usr/bin/python3 has library validation and won't load the vendor dylib
 PYTHON ?= /opt/homebrew/bin/python3
 # Ulanzi Studio installer to extract the dylib from; downloaded from PKG_URL if not present.
@@ -81,9 +86,11 @@ lib:
 check:
 	@test -f lib/Ulanzi_Studio.dylib -o -f "$(APP_LIB)" -o -n "$$ULANZI_LIB" || { echo "no Ulanzi_Studio.dylib: run 'make lib' or install Ulanzi Studio"; exit 1; }
 	@! pgrep -xq UlanziDeck || echo "warning: Ulanzi Studio is running, quit it first"
+endif
 
 # The Linux version's tests (linux/), in a Linux container: privileged, so key sending is tested through
 # the container's /dev/uinput
+.PHONY: linux-test
 linux-test:
 	@docker run --rm --privileged -e PYTHONDONTWRITEBYTECODE=1 -v "$(CURDIR)/linux":/src:ro -w /src \
 		python:3.12-slim python -m unittest discover -s tests -t . -v

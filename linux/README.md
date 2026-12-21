@@ -2,40 +2,32 @@
 
 The dial's buttons and knob send keys, by layer, using the same bindings file as the macOS app. It's a
 separate, smaller program: no settings window, no voice input, and layers don't switch by app.
-Python 3.10+ standard library only; works on X11 and Wayland.
+Python 3.10+ and [bleak](https://github.com/hbldh/bleak) (Bluetooth); works on X11 and Wayland.
 
-It talks to the dial directly, without Ulanzi's SDK (there's no Linux SDK). [protocol.py](protocol.py) has the
-protocol, worked out from the macOS SDK. **It hasn't been tried on a real dial on Linux yet**, so
-`--listen` is the place to start.
+It talks to the dial directly over Bluetooth (BlueZ), without Ulanzi's SDK (there's no Linux SDK).
+[protocol.py](protocol.py) has the protocol, worked out from the macOS SDK and checked against the real dial's
+traffic on macOS. **It hasn't been run on Linux with a real dial yet**, so `make listen` is the place to start.
 
 ## Setup
 
+From the repo root (the Makefile detects Linux):
+
 ```sh
-# Access to the dial and to /dev/uinput (for sending keys) without root
-echo uinput | sudo tee /etc/modules-load.d/uinput.conf && sudo modprobe uinput
-sudo cp linux/70-ulanzi-dial.rules /etc/udev/rules.d/
-sudo udevadm control --reload && sudo udevadm trigger
+sudo apt install python3-bleak   # or: pip install bleak
+make setup     # once, asks for sudo: lets you send keys through /dev/uinput without root
 ```
 
 Pair the dial over Bluetooth (Settings, or `bluetoothctl`), then:
 
 ```sh
-python3 linux/ulanzi_dial.py --listen   # print the dial's events; press buttons and turn the knob
-python3 linux/ulanzi_dial.py            # send keys
+make listen    # print the dial's events; press buttons and turn the knob
+make run       # send keys (Ctrl+C to stop)
+make install   # copy to ~/.local/share/ulanzi-dial and run at login (systemd user service)
 ```
 
-`--listen` prints `connected` once the dial accepts the handshake, then one `key` event per input. Until
-then the dial types its own keys (`native` events).
-
-**Run at login** with the systemd user service:
-
-```sh
-mkdir -p ~/.local/share/ulanzi-dial ~/.config/systemd/user
-cp linux/*.py ~/.local/share/ulanzi-dial/
-cp linux/ulanzi-dial.service ~/.config/systemd/user/
-systemctl --user enable --now ulanzi-dial
-journalctl --user -u ulanzi-dial -f      # its log
-```
+`make listen` prints `connected` once the dial answers, then one `key` event per input (buttons send
+`status` 1 then 0; the knob's press and turns send 1 only). The service's log:
+`journalctl --user -u ulanzi-dial -f`. `make uninstall` removes it.
 
 ## Bindings
 
@@ -68,10 +60,11 @@ The format is the macOS app's, so you can copy that file across (from
 ## Development
 
 ```sh
-make linux-test   # from the repo root, on macOS or Linux: runs the tests in Docker
+make test         # on Linux
+make linux-test   # on macOS or Linux: the tests in Docker
 ```
 
-The container is privileged so that key sending is tested through a real `/dev/uinput`. The dial side is
-tested against a fake dial (`tests/test_hiddial.py`); Docker can't reach Bluetooth.
-`tools/mac_hid_capture.py` (macOS) lists the dial's HID reports and captures its traffic, to check the
-protocol against a real dial.
+The Docker container is privileged so that key sending is tested through a real `/dev/uinput`. The dial side
+is tested against packets recorded from a real dial (`tests/test_dial.py`); Docker can't reach Bluetooth.
+`tools/mac_gatt_sniff.swift` (macOS) lists the dial's GATT services and prints its notifications, to check
+the protocol against a real dial.
